@@ -44,7 +44,7 @@ The project is designed to make data provenance and scientific limitations visib
 | Searchable gallery and interactive image comparison | Implemented |
 | Grouped baseline runner and experiment viewer | Implemented; requires a reviewed annotation manifest |
 | Challenge workbook import and conservative image matching | Implemented; synthetic fixtures only, real workbook pending |
-| Challenge-aware experiments and modality-specific image features | Not implemented; requires review against real data |
+| Modality-filtered baselines and experimental micro-patch features | Partial; unvalidated on challenge data |
 | Calibrated predictions, hierarchical identification, and final evaluation | Not implemented |
 | Measured energy reporting | Not implemented |
 
@@ -56,17 +56,27 @@ See [PROJECT_STATUS.md](PROJECT_STATUS.md) for implemented, partial, and pending
 ```mermaid
 flowchart LR
     Browser["React + TypeScript UI"] <-->|"Local REST API"| API["FastAPI"]
-    API --> Audit["Dataset audit"]
+    API --> Audit["Audit background job"]
+    API --> Import["Workbook import background job"]
     API --> Features["Image feature extraction"]
-    CLI["Local baseline CLI"] --> Baselines["Grouped baseline runner"]
-    Raw["data/raw<br/>read-only source images"] --> Audit
-    Manifest["Reviewed annotation CSV"] --> Baselines
+    CLI["Local CLI scripts"] --> Audit
+    CLI --> Importer["Workbook importer"]
+    CLI --> Baselines["Grouped baseline runner"]
+    Raw["data/raw<br/>read-only source data"] --> Audit
+    Workbook["Dataset_nacre.xlsx"] --> Importer
+    Images["Extracted Images/"] --> Importer
+    Import --> Importer
+    Importer --> Enriched["Enriched manifest + import report"]
+    Enriched -. "human review / label selection" .-> Reviewed["Reviewed label CSV"]
+    Reviewed --> Baselines
+    Raw --> Baselines
+    Baselines --> Modality["Optional modality filter<br/>experimental micro-patch features"]
     Audit --> Reports["data/reports"]
     Baselines --> Experiments["artifacts/experiments"]
     Experiments --> API
 ```
 
-The audit runs as an in-process background job. Job state is held in memory and does not survive an API restart. See [the architecture notes](docs/architecture.md) for implementation details.
+Audit and workbook import run as in-process background jobs. Job state is held in memory and does not survive an API restart. See [the architecture notes](docs/architecture.md) for implementation details.
 
 ## Quick start
 
