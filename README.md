@@ -30,8 +30,10 @@ The project is designed to make data provenance and scientific limitations visib
 - **Local dataset audit** — image dimensions, file hashes, selected non-GPS camera metadata, and readable/unreadable file counts.
 - **Duplicate screening** — exact SHA-256 matches and perceptual near-duplicate candidates for manual review; files are never removed automatically.
 - **Descriptive image measurements** — color, texture, and frequency summaries for exploration, not biological identification.
+- **Challenge workbook importer** — local Excel ingestion, conservative image matching, and an enriched manifest with unresolved matches flagged.
 - **Image laboratory** — searchable image catalog, zoom and pan, full-screen viewing, display-only filters, and side-by-side feature comparisons.
 - **Specimen-aware baselines** — grouped holdout and grouped cross-validation keep images from the same specimen together.
+- **Exploratory modality support** — reviewed micro/macro filtering and a patch-based micrograph descriptor; not yet validated on challenge data.
 - **Reproducible records** — experiment outputs include the reviewed manifest hash, seed, split protocol, class support, and metrics.
 - **Privacy-conscious defaults** — no cloud image upload, analytics, or external model service is required.
 
@@ -59,6 +61,7 @@ flowchart LR
     API --> Audit["Audit background job"]
     API --> Import["Workbook import background job"]
     API --> Features["Image feature extraction"]
+    API --> Processed["data/processed<br/>local uploads"]
     CLI["Local CLI scripts"] --> Audit
     CLI --> Importer["Workbook importer"]
     CLI --> Baselines["Grouped baseline runner"]
@@ -161,7 +164,7 @@ data/raw/challenge-2026/
 In the Dataset Explorer, choose **Import workbook**. This creates `data/manifests/nacre_manifest.csv` and `data/reports/nacre_import_report.json`; it does not change source files. Ambiguous associations stay unassigned. Review the report and every questionable match before using metadata in an experiment. You can also run the importer directly:
 
 ```powershell
-python experiments\import_challenge_dataset.py `
+.\.venv\Scripts\python.exe experiments\import_challenge_dataset.py `
   --workbook data\raw\challenge-2026\Dataset_nacre.xlsx `
   --images data\raw\challenge-2026\Images
 ```
@@ -169,7 +172,7 @@ python experiments\import_challenge_dataset.py `
 ### 2. Run the local audit
 
 ```powershell
-python experiments\run_audit.py --data data\raw
+.\.venv\Scripts\python.exe experiments\run_audit.py --data data\raw
 ```
 
 The audit does not rewrite source images. It writes the following under `data/reports/`:
@@ -197,9 +200,9 @@ Use paths relative to the image root when possible. Keep the original annotation
 ### 4. Run grouped baselines
 
 ```powershell
-python experiments\run_baselines.py `
+.\.venv\Scripts\python.exe experiments\run_baselines.py `
   --manifest data\manifests\reviewed_labels.csv `
-  --images data\raw `
+  --images data\raw\challenge-2026\Images `
   --features fusion `
   --seed 42
 ```
@@ -215,7 +218,7 @@ All images from a specimen remain in the same partition. The holdout requires at
 The frontend provides:
 
 - **Overview** — local workspace status and scientific-integrity notes.
-- **Dataset explorer** — audit controls, searchable/paginated image catalog, and duplicate-candidate filtering.
+- **Dataset explorer** — workbook import/status, audit controls, searchable/paginated image catalog, and duplicate-candidate filtering.
 - **Image laboratory** — upload or inspect local images, zoom/pan/full screen, compare two images, and inspect descriptive features.
 - **Experiments** — browse saved holdout and grouped cross-validation results.
 
@@ -257,6 +260,8 @@ frontend/      React + TypeScript application
 experiments/   Local audit and baseline command-line entry points
 docs/          Architecture, methodology, security, and integration guidance
 data/raw/      Authorized source images (local; Git-ignored)
+data/processed/ Local uploads (local; Git-ignored)
+data/manifests/ Generated and reviewed manifests (local; Git-ignored)
 data/reports/  Generated audit reports (local; Git-ignored)
 artifacts/     Experiment outputs (local; Git-ignored)
 ```

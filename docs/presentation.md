@@ -7,5 +7,5 @@
 5. Present only measured compute and energy results with methodology.
 6. End with uncertainty, dataset limits, and next validation steps.
 
-At present, only the software/API and descriptive image-analysis flow can be demonstrated. No biological result is available.
+At present, the software/API and descriptive image-analysis flow can be demonstrated with authorized local images. The importer is covered by synthetic tests, but the organizer's workbook and images have not been validated here. No biological result is available.
 

@@ -8,6 +8,7 @@ flowchart LR
     API --> Audit["Audit background job"]
     API --> Import["Workbook import background job"]
     API --> ImageOps["Image decoding + descriptive features"]
+    API --> Processed["data/processed<br/>local uploads"]
     CLI["Local CLI scripts"] --> Audit
     CLI --> Importer["Excel importer"]
     CLI --> Baselines["Grouped baseline runner"]
