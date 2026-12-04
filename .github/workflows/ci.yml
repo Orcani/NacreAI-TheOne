@@ -1,0 +1,96 @@
+# CI de sécurité pour main : vérifie le code tel qu'il est aujourd'hui sur main
+# (backend/ + frontend/), sans choisir à la place de l'équipe quelle appli sera rendue.
+#
+#   1. garde-fous : aucune donnée du challenge, aucun secret, aucun gros fichier dans Git
+#   2. backend    : tests Python (pytest)
+#   3. frontend   : tests (vitest) et build (tsc + vite)
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  garde-fous:
+    name: Garde-fous (données, secrets, gros fichiers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Aucune donnée du challenge dans data/, outputs/, artifacts/
+        run: |
+          bad=$(git ls-files data outputs artifacts | grep -v '/\.gitkeep$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Fichiers interdits (données du challenge non diffusables) :"; echo "$bad"; exit 1
+          fi
+
+      - name: Aucune image, tableur ou modèle hors des dossiers d'interface
+        run: |
+          bad=$(git ls-files | grep -iE '\.(tif|tiff|xlsx|xls|csv|parquet|joblib|pkl|pt|pth|onnx|npy|npz|zip|7z|tar|gz|jpg|jpeg|png|webp|bmp)$' \
+                | grep -vE '^(frontend/public/|frontend/src/assets/|app/static/)' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Fichiers de données ou de modèle suivis par Git :"; echo "$bad"; exit 1
+          fi
+
+      - name: Aucun fichier de secrets (.env)
+        run: |
+          bad=$(git ls-files | grep -E '(^|/)\.env(\..*)?$' | grep -v '\.env\.example$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Fichier de secrets suivi par Git :"; echo "$bad"; exit 1
+          fi
+
+      - name: Aucun fichier de plus de 5 Mo
+        run: |
+          bad=$(git ls-files -z | xargs -0 -r du -k | awk '$1 > 5120 {print $2 " (" $1 " Ko)"}')
+          if [ -n "$bad" ]; then
+            echo "::error::Fichiers trop gros pour Git :"; echo "$bad"; exit 1
+          fi
+
+  backend:
+    name: Backend (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Installer
+        run: python -m pip install "./backend[test]"
+      - name: Tests
+        working-directory: backend
+        run: python -m pytest -q
+
+  frontend:
+    name: Frontend (tests et build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Installer
+        run: npm ci
+      - name: Tests
+        run: npm test
+      - name: Build
+        run: npm run build
