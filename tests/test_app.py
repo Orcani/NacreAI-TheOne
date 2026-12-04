@@ -16,8 +16,10 @@ PAGES = ["/", "/identifier", "/pourquoi", "/donnees", "/performances", "/sobriet
 def make_client(monkeypatch, tmp_path, demo):
     monkeypatch.setenv("NACRE_DEMO", "1" if demo else "0")
     monkeypatch.setenv("NACRE_OUTPUTS", str(tmp_path))  # dossier vide : aucun résultat réel
-    import app.results
     import app.main
+    import app.results
+
+    # Ordre important : results d'abord, pour que main relise la nouvelle configuration.
     importlib.reload(app.results)
     importlib.reload(app.main)
     return TestClient(app.main.app)
