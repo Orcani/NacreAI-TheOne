@@ -1,228 +1,147 @@
 <p align="center">
-  <img src="frontend/public/brand/nacreai-mark.png" alt="NacreAI nacre-inspired mark" width="132">
+  <img src="frontend/public/brand/nacreai-mark.png" alt="Logo NacreAI" width="132">
 </p>
 
 <h1 align="center">NACREAI</h1>
 
 <p align="center">
-  <strong>Local-first, specimen-aware computer vision for nacre research.</strong><br>
-  Audit image collections, inspect visual measurements, and evaluate reviewed labels without sending source images to a cloud service.
+  <strong>Identifier l'origine biologique de la nacre par imagerie non invasive.</strong><br>
+  Data Challenge IA Pau 2026 · sujet ETIS / Institut national du patrimoine
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-7ED4C1?style=flat-square"></a>
-  <img alt="Python 3.11 to 3.13" src="https://img.shields.io/badge/python-3.11--3.13-3776AB?style=flat-square&logo=python&logoColor=white">
-  <img alt="Node.js 22" src="https://img.shields.io/badge/node.js-22-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="React 19" src="https://img.shields.io/badge/react-19-149ECA?style=flat-square&logo=react&logoColor=white">
-  <img alt="Research preview" src="https://img.shields.io/badge/status-research%20preview-64748B?style=flat-square">
+  <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-7ED4C1?style=flat-square"></a>
+  <img alt="Python 3.11 et 3.12" src="https://img.shields.io/badge/python-3.11%20%7C%203.12-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="Docker" src="https://img.shields.io/badge/docker-compose-2496ED?style=flat-square&logo=docker&logoColor=white">
+  <img alt="État : en construction" src="https://img.shields.io/badge/%C3%A9tat-en%20construction-64748B?style=flat-square">
 </p>
 
-> **Research preview:** no challenge dataset or annotations are included. NacreAI does not claim biological classifications, benchmark scores, specimen-level findings, or energy measurements until those results have been produced from authorized data under a reviewed protocol.
+> **Aucune donnée du challenge n'est dans ce dépôt**, et aucun résultat n'est encore annoncé. Les images et `Dataset_nacre.xlsx` ne sont pas diffusables : ils restent sur la machine de chacun, dans `data/`, ignoré par Git et par Docker. Tant que le pipeline n'a pas produit de résultats, l'application affiche des états vides (ou des valeurs fictives signalées par un bandeau en mode démo).
 
-## What is NacreAI?
+## Le sujet en bref
 
-NacreAI is a desktop-first research workspace for preparing and exploring nacre image datasets. It combines a React interface with a local FastAPI service and CPU-first image-processing tools. Source images stay on the user's machine; audit reports and experiment outputs are written to local directories.
+La nacre tapisse l'intérieur de certaines coquilles. On la trouve dans de nombreux objets patrimoniaux, mais son origine biologique s'identifie aujourd'hui surtout à l'œil, avec beaucoup d'incertitude. Le défi : **dire si une nacre vient d'un bivalve ou d'un gastéropode**, puis plus finement si possible, à partir de deux types d'images :
 
-The project is designed to make data provenance and scientific limitations visible—not to present unverified model output as a result.
+- **micro** : la microstructure au microscope, plusieurs zones par pièce, chacune à trois grossissements (200×200, 200×500, 200×1500) ;
+- **macro** (« réflectance ») : l'iridescence photographiée sous 10 angles d'éclairage (0 à 90°), avec plusieurs temps d'exposition par angle.
 
-## Highlights
+Vocabulaire du sujet : un **individu** est un coquillage, un **lot** un groupe d'individus, une **pièce** un fragment d'un individu, une **zone** un endroit précis d'une pièce. L'unité d'analyse est l'individu : toutes ses images restent ensemble, soit en entraînement, soit en test.
 
-- **Local dataset audit** — image dimensions, file hashes, selected non-GPS camera metadata, and readable/unreadable file counts.
-- **Duplicate screening** — exact SHA-256 matches and perceptual near-duplicate candidates for manual review; files are never removed automatically.
-- **Descriptive image measurements** — color, texture, and frequency summaries for exploration, not biological identification.
-- **Challenge workbook importer** — local Excel ingestion, conservative image matching, and an enriched manifest with unresolved matches flagged.
-- **Image laboratory** — searchable image catalog, zoom and pan, full-screen viewing, display-only filters, and side-by-side feature comparisons.
-- **Specimen-aware baselines** — grouped holdout and grouped cross-validation keep images from the same specimen together.
-- **Exploratory modality support** — reviewed micro/macro filtering and a patch-based micrograph descriptor; not yet validated on challenge data.
-- **Reproducible records** — experiment outputs include the reviewed manifest hash, seed, split protocol, class support, and metrics.
-- **Privacy-conscious defaults** — no cloud image upload, analytics, or external model service is required.
+## Ce que contient le dépôt
 
-## Project status
+Le dépôt réunit deux interfaces construites en parallèle. **Le choix de celle qui sera présentée au jury reste à faire en équipe.**
 
-| Area | Status |
+| Dossier | Contenu | État |
+| --- | --- | --- |
+| `app/` | Application web du rendu : FastAPI + Jinja2 + HTMX, pages Identifier, Résultat, Pourquoi, Données, Performances, Sobriété, Méthode | Interface complète ; lit les résultats dans `outputs/`, pas encore de vraie prédiction |
+| `src/` | Pipeline d'analyse attendu par `app/` (extraction, entraînement, `predict.py`) | Vide pour l'instant |
+| `backend/` | Paquet Python `nacreai` : import de `Dataset_nacre.xlsx`, audit d'images, descripteurs (couleur, texture, fréquence), validation groupée par individu, API FastAPI | Implémenté et testé sur données synthétiques |
+| `frontend/` | Interface React + TypeScript reliée à `backend/` | Pages Vue d'ensemble, Données, Laboratoire, Expériences ; 4 pages encore vides |
+| `experiments/` | Scripts en ligne de commande : import du classeur, audit, modèles de référence | Prêts, pas encore lancés sur les vraies données |
+| `tests/` | Tests de `app/` | 23 tests |
+| `notebooks/` | Exploration dans JupyterLab | Vide |
+| `docs/` | Architecture, méthode, sécurité, impact environnemental, [audit du dépôt](docs/AUDIT.md) | |
+| `data/` | Données du challenge, **locales uniquement** (montées en lecture seule dans Docker) | Ignoré par Git et Docker |
+| `outputs/` | Résultats du pipeline lus par `app/` | Ignoré par Git et Docker |
+
+## Démarrage rapide (application `app/`)
+
+Prérequis : Docker et `make` (Linux, macOS ou WSL). Rien d'autre à installer : tout tourne dans un conteneur, avec les versions figées dans `requirements.lock`.
+
+```bash
+make
+```
+
+Cette commande construit l'image, contrôle le style, lance les tests, démarre l'application sur <http://127.0.0.1:8000> et vérifie que chaque page répond. Par défaut, l'application tourne en **mode démo** (`NACRE_DEMO=1`) : des valeurs fictives, signalées par un bandeau sur chaque page. Pour n'afficher que les vrais résultats :
+
+```bash
+NACRE_DEMO=0 docker compose up -d app
+```
+
+| Commande | Effet |
 | --- | --- |
-| Local image upload and descriptive feature extraction | Implemented |
-| Dataset audit, metadata, quality indicators, and duplicate screening | Implemented |
-| Searchable gallery and interactive image comparison | Implemented |
-| Grouped baseline runner and experiment viewer | Implemented; requires a reviewed annotation manifest |
-| Challenge workbook import and conservative image matching | Implemented; synthetic fixtures only, real workbook pending |
-| Modality-filtered baselines and experimental micro-patch features | Partial; unvalidated on challenge data |
-| Calibrated predictions, hierarchical identification, and final evaluation | Not implemented |
-| Measured energy reporting | Not implemented |
+| `make` ou `make all` | Construire, contrôler le style, tester, démarrer l'app et vérifier chaque page |
+| `make up`, `make down`, `make logs` | Démarrer, arrêter, suivre les journaux de l'app |
+| `make lab` | JupyterLab sur <http://127.0.0.1:8888> (jeton : variable `JUPYTER_TOKEN`) |
+| `make test`, `make lint`, `make smoke` | Une étape seule |
+| `make licences`, `make audit` | Licences des dépendances, vulnérabilités connues |
+| `make clean`, `make fclean`, `make re` | Nettoyer ; tout supprimer ; tout reconstruire de zéro |
+| `make help` | Toutes les cibles |
 
-No example images or fabricated labels are shipped as challenge data. Synthetic images used in tests are technical fixtures only.
-See [PROJECT_STATUS.md](PROJECT_STATUS.md) for implemented, partial, and pending challenge integration details.
+Traitement en lot (une fois `src/` écrit) : `docker compose run --rm pipeline python -m src.extract`.
 
-## Architecture
+Les ports ne sont ouverts que sur la machine locale (`127.0.0.1`), le conteneur ne tourne pas en root, et les images déposées dans l'application sont analysées en mémoire, sans être écrites sur disque.
 
-```mermaid
-flowchart LR
-    Browser["React + TypeScript UI"] <-->|"Local REST API"| API["FastAPI"]
-    API --> Audit["Audit background job"]
-    API --> Import["Workbook import background job"]
-    API --> Features["Image feature extraction"]
-    API --> Processed["data/processed<br/>local uploads"]
-    CLI["Local CLI scripts"] --> Audit
-    CLI --> Importer["Workbook importer"]
-    CLI --> Baselines["Grouped baseline runner"]
-    Raw["data/raw<br/>read-only source data"] --> Audit
-    Workbook["Dataset_nacre.xlsx"] --> Importer
-    Images["Extracted Images/"] --> Importer
-    Import --> Importer
-    Importer --> Enriched["Enriched manifest + import report"]
-    Enriched -. "human review / label selection" .-> Reviewed["Reviewed label CSV"]
-    Reviewed --> Baselines
-    Raw --> Baselines
-    Baselines --> Modality["Optional modality filter<br/>experimental micro-patch features"]
-    Audit --> Reports["data/reports"]
-    Baselines --> Experiments["artifacts/experiments"]
-    Experiments --> API
-```
+## Lancer l'interface `backend/` + `frontend/`
 
-Audit and workbook import run as in-process background jobs. Job state is held in memory and does not survive an API restart. See [the architecture notes](docs/architecture.md) for implementation details.
-
-## Quick start
-
-### Requirements
-
-- Python **3.11–3.13**
-- Node.js **22** and npm
-- Docker Compose is optional
-
-### Windows PowerShell
-
-From the repository root:
-
-```powershell
-.\scripts\setup.ps1
-```
-
-The script creates the root `.venv`, installs the backend test dependencies, and runs `npm ci` for the frontend. Then start the API and UI in separate terminals.
-
-**Terminal 1 — API**
-
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn nacreai.main:app --app-dir backend\src --reload --port 8000
-```
-
-**Terminal 2 — frontend**
-
-```powershell
-$npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
-if (-not $npm) { $npm = Join-Path $env:ProgramFiles "nodejs\npm.cmd" }
-$env:Path = "$(Split-Path -Parent $npm);$env:Path"
-& $npm --prefix frontend run dev
-```
-
-Open <http://localhost:5173>. The API health check is at <http://localhost:8000/api/health>, and interactive API documentation is at <http://localhost:8000/docs>.
-
-If PowerShell cannot find `npm` or `node`, install Node.js 22 LTS and restart VS Code. The frontend command above adds the directory containing `npm.cmd` to `PATH` so child tools can find `node.exe`.
-
-### macOS and Linux
-
-From the repository root:
+Cette interface se lance sans Docker. Prérequis : Python 3.11 à 3.13, Node.js 22.
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e "backend[test]"
-python -m uvicorn nacreai.main:app --app-dir backend/src --reload --port 8000
+./scripts/setup.sh                      # Windows : .\scripts\setup.ps1
+.venv/bin/python -m uvicorn nacreai.main:app --app-dir backend/src --reload --port 8000
 ```
 
-In another terminal:
+Dans un second terminal :
 
 ```bash
-cd frontend
-npm ci
-npm run dev
+cd frontend && npm run dev
 ```
 
-### Docker Compose
+Interface sur <http://localhost:5173>, API sur <http://localhost:8000> (documentation interactive sur `/docs`). Réglages dans `.env` (modèle : `.env.example`, variables `NACREAI_*`).
 
-With Docker installed and running:
+Les fichiers `docker/backend.Dockerfile` et `docker/frontend.Dockerfile` existent, mais ne sont pas branchés sur `docker-compose.yml`, qui lance `app/`.
 
-```bash
-docker compose up --build
-```
+## Travailler avec les données
 
-The frontend is served at <http://localhost:8080>; the API is at <http://localhost:8000>. Raw images are mounted read-only in the backend container. Stop the services with `docker compose down`.
-
-## Workflow before training
-
-### 1. Add authorized images
-
-Copy only files permitted by the challenge agreement into `data/raw/`. This directory is ignored by Git. Do not commit challenge images or upload them to a third-party service. For the organizer workbook importer, use this layout:
+Placer les fichiers reçus ainsi, sans jamais les ajouter à Git ni les envoyer à un service en ligne :
 
 ```text
 data/raw/challenge-2026/
 ├── Dataset_nacre.xlsx
 └── Images/
-    ├── micro/
-    └── macro/
+    ├── micro/lot03_ind1/…
+    └── macro/lot20_ind1/…
 ```
 
-In the Dataset Explorer, choose **Import workbook**. This creates `data/manifests/nacre_manifest.csv` and `data/reports/nacre_import_report.json`; it does not change source files. Ambiguous associations stay unassigned. Review the report and every questionable match before using metadata in an experiment. You can also run the importer directly:
+Le chemin d'une image se reconstruit avec les colonnes du classeur : `Images/dossier/sous_dossier/nom_image`.
 
-```powershell
-.\.venv\Scripts\python.exe experiments\import_challenge_dataset.py `
-  --workbook data\raw\challenge-2026\Dataset_nacre.xlsx `
-  --images data\raw\challenge-2026\Images
-```
+1. **Importer le classeur** : `python experiments/import_challenge_dataset.py --workbook data/raw/challenge-2026/Dataset_nacre.xlsx --images data/raw/challenge-2026/Images`. Produit `data/manifests/nacre_manifest.csv` et un rapport d'import ; les associations ambiguës restent non attribuées, à vérifier à la main.
+2. **Auditer les images** : `python experiments/run_audit.py --data data/raw`. Dimensions, doublons exacts et probables, indicateurs de qualité, dans `data/reports/`.
+3. **Modèles de référence** : `python experiments/run_baselines.py --manifest data/manifests/reviewed_labels.csv --images data/raw/challenge-2026/Images --features fusion --seed 42`. Validation groupée par individu ; résultats dans `artifacts/experiments/`. Le CSV attendu a pour en-tête `image_path,specimen_id,label`.
 
-### 2. Run the local audit
+Voir la [liste de vérification à l'arrivée des données](docs/DATASET_INTEGRATION_CHECKLIST.md).
 
-```powershell
-.\.venv\Scripts\python.exe experiments\run_audit.py --data data\raw
-```
+## Échange entre le pipeline et l'application
 
-The audit does not rewrite source images. It writes the following under `data/reports/`:
+L'application ne calcule rien de lourd : elle lit ce que le pipeline écrit dans `outputs/`. Tant qu'un fichier manque, la page correspondante affiche un état vide. Ce format est une **proposition**, à valider en équipe (exemples dans `app/demo.py`, lecture dans `app/results.py`) :
 
-- `audit_summary.json`
-- `dataset_manifest.csv`
-- `image_dimensions.csv`
-- `class_distribution.csv`
-- `duplicate_report.csv`
-- `quality_report.csv`
-- `audit_report.md`
+| Fichier | Page | Contenu attendu |
+| --- | --- | --- |
+| `outputs/dataset_summary.json` | Données | Effectifs, part d'« Inconnu » par niveau taxonomique, carte UMAP, étiquettes douteuses |
+| `outputs/metrics.json` | Performances | Scores micro, macro et fusion, matrices de confusion, seuil d'abstention |
+| `outputs/energy.json` | Sobriété | Mesures CodeCarbon par étape (extraction, entraînement, une prédiction) |
+| `outputs/model.joblib` + `src/predict.py` | Identifier | Verdict, confiance, avis micro et macro, courbe couleur par angle, coquillages les plus proches |
 
-Near-duplicate matches use a 64-bit difference hash and are **screening candidates**, not proof of duplicate content. Review candidates and provenance manually. Brightness, clipping, contrast, and Laplacian-variance measurements are descriptive screening indicators—not calibrated image-quality labels.
+## Intégration continue
 
-### 3. Review the annotation schema
+La CI GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) se lance **à chaque push, sur toutes les branches**, et sur chaque pull request. Un push n'est correct que si toutes les coches sont vertes :
 
-Map only organizer-provided annotations after confirming image-to-specimen relationships, taxonomy, permissions, and class support. The baseline runner expects a reviewed CSV with this header:
+| Contrôle | Ce qu'il vérifie | À lancer en local |
+| --- | --- | --- |
+| Garde-fous | Aucun fichier dans `data/`, `outputs/`, `artifacts/` (sauf `.gitkeep`) ; aucune image, tableur ou modèle hors des dossiers d'interface ; aucun `.env` ; aucun fichier de plus de 5 Mo | `git ls-files data outputs artifacts` |
+| Style | `ruff` sur `app/`, `src/`, `tests/` | `make lint` |
+| Backend | Tests de `backend/` | `cd backend && python -m pytest -q` |
+| Frontend | Tests et build de `frontend/` | `cd frontend && npm test && npm run build` |
+| Docker | Image, tests de `app/`, démarrage, chaque page, utilisateur non root, inventaire des licences, scan de l'image (Grype) | `make` |
+| Audit | Vulnérabilités connues des dépendances Python (signale sans bloquer) | `make audit` |
 
-```csv
-image_path,specimen_id,label
-```
+Une image est publiée sur GitHub Container Registry quand un tag `vX.Y.Z` est poussé ([`release.yml`](.github/workflows/release.yml)). Avant chaque commit, `make hooks` installe des contrôles locaux (pre-commit).
 
-Use paths relative to the image root when possible. Keep the original annotations and images unchanged. Follow the [dataset integration checklist](docs/DATASET_INTEGRATION_CHECKLIST.md) before training.
+## Règles de l'équipe
 
-### 4. Run grouped baselines
-
-```powershell
-.\.venv\Scripts\python.exe experiments\run_baselines.py `
-  --manifest data\manifests\reviewed_labels.csv `
-  --images data\raw\challenge-2026\Images `
-  --features fusion `
-  --seed 42
-```
-
-The runner evaluates a `GroupShuffleSplit` holdout and, by default, 5-fold grouped cross-validation. It compares a majority baseline, linear and RBF SVMs, logistic regression, and random forest. Reports include image- and specimen-level metrics and per-class support; JSON results are written to `artifacts/experiments/`.
-
-The reviewed CSV may include a `modality` column (`micro`/`macro`) to filter experiments. For micrographs, `--features micro_patch --modality micro` computes mean and standard deviation of fusion descriptors from up to 16 deterministic 512×512 patches per image. This is exploratory; the macro workflow still uses generic image descriptors and does not model exposure or lighting angle. Do not compare modalities as if acquisition conditions were controlled.
-
-All images from a specimen remain in the same partition. The holdout requires at least two distinct specimens per class. Cross-validation is skipped with an explicit reason when a class has fewer specimens than the requested fold count; use `--cv-folds` to change that count. These baselines are exploratory and are not a substitute for an independently justified final evaluation.
-
-## Interface and API
-
-The frontend provides:
-
-- **Overview** — local workspace status and scientific-integrity notes.
-- **Dataset explorer** — workbook import/status, audit controls, searchable/paginated image catalog, and duplicate-candidate filtering.
-- **Image laboratory** — upload or inspect local images, zoom/pan/full screen, compare two images, and inspect descriptive features.
-- **Experiments** — browse saved holdout and grouped cross-validation results.
-
-API endpoints include `/api/health`, `/api/system/info`, `/api/dataset/*`, `/api/audit/*`, `/api/images/*`, `/api/experiments/*`, and `/api/reports`. Browse the full schema at `/docs` while the API is running.
+- **Données** : jamais dans Git, jamais dans une image Docker, jamais envoyées à un service en ligne, y compris un assistant IA. Les agents IA suivent [`AGENTS.md`](AGENTS.md).
+- **Licences** : toute dépendance doit avoir une licence approuvée par l'OSI (règle du challenge). L'indiquer en commentaire dans `requirements.txt` et ajouter sa version figée (`paquet==version`) dans `requirements.lock`.
+- **Git** : on ne pousse jamais directement sur `main` ; on travaille sur une branche et on passe par une pull request.
 
 ## Charte graphique
 
@@ -299,77 +218,23 @@ La nacre est iridescente : sa couleur change quand on l'incline. L'interface rep
 - La jauge est un `role="meter"` ; les messages d'erreur sont des `role="alert"`.
 - Aucune information transmise par la couleur seule (formes ■ ▲ ●, libellés).
 
-## Development
+## Sources et licences externes
 
-Run the backend tests from the repository root:
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest backend\tests -q
-```
-
-Run frontend tests and create a production build in PowerShell:
-
-```powershell
-$npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
-if (-not $npm) { $npm = Join-Path $env:ProgramFiles "nodejs\npm.cmd" }
-if (-not (Test-Path $npm)) { throw "Install Node.js 22 LTS, then retry." }
-$env:Path = "$(Split-Path -Parent $npm);$env:Path"
-& $npm --prefix frontend test
-& $npm --prefix frontend run build
-```
-
-On macOS or Linux:
-
-```bash
-npm --prefix frontend test
-npm --prefix frontend run build
-```
-
-The frontend tests use Vitest. The Python test suite uses pytest and synthetic technical fixtures; passing tests do not represent biological validation.
-
-### Repository layout
-
-```text
-backend/       FastAPI service, image processing, audits, and baselines
-frontend/      React + TypeScript application
-experiments/   Local audit and baseline command-line entry points
-docs/          Architecture, methodology, security, and integration guidance
-data/raw/      Authorized source images (local; Git-ignored)
-data/processed/ Local uploads (local; Git-ignored)
-data/manifests/ Generated and reviewed manifests (local; Git-ignored)
-data/reports/  Generated audit reports (local; Git-ignored)
-artifacts/     Experiment outputs (local; Git-ignored)
-```
-
-## Configuration
-
-Backend settings use the `NACREAI_` prefix:
-
-| Variable | Default | Purpose |
+| Élément | Usage | Licence |
 | --- | --- | --- |
-| `NACREAI_DATA_DIR` | `data` | Root for local data directories |
-| `NACREAI_CHALLENGE_WORKBOOK` | `data/raw/challenge-2026/Dataset_nacre.xlsx` | Optional explicit organizer workbook path |
-| `NACREAI_CHALLENGE_IMAGES` | `data/raw/challenge-2026/Images` | Optional explicit extracted image-root path |
-| `NACREAI_UPLOAD_MAX_BYTES` | 20 MiB | Maximum upload size |
-| `NACREAI_MAX_IMAGE_PIXELS` | 40,000,000 | Maximum decoded image pixel count |
-| `NACREAI_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated CORS origins |
+| Sujet et données du Data Challenge (ETIS, INP, IA Pau) | Images et `Dataset_nacre.xlsx` | Non diffusables, jamais dans ce dépôt |
+| PyTorch, torchvision | Réseaux pré-entraînés (version CPU) | BSD-3-Clause |
+| Hugging Face `transformers` | Chargement de DINOv2 (prévu) | Apache-2.0 |
+| scikit-learn, scikit-image, SciPy, NumPy, pandas | Modèles, descripteurs d'image, calcul | BSD-3-Clause |
+| `tmm` | Modèle optique de couches minces (prévu) | MIT |
+| `umap-learn` | Carte non supervisée des individus | BSD-3-Clause |
+| CodeCarbon | Mesure de l'énergie consommée | MIT |
+| FastAPI, Uvicorn, Jinja2 | Application web `app/` | MIT, BSD-3-Clause, BSD-3-Clause |
+| htmx 2.0.11 | Interactions de `app/` sans framework JavaScript | 0BSD ([provenance et empreinte](app/static/vendor/README.md)) |
+| React, Vite, ECharts | Interface `frontend/` | MIT, MIT, Apache-2.0 |
 
-The frontend variable `VITE_API_BASE_URL` defaults to `http://localhost:8000`.
+Les poids de modèles pré-entraînés (DINOv2, ResNet-50) seront cités ici avec leur licence s'ils sont utilisés dans le rendu. L'inventaire complet des licences installées s'obtient avec `make licences`.
 
-## Scientific and privacy boundaries
+## Licence
 
-- Image descriptors characterize decoded photographs; they do not measure nacre nanostructure or establish biological origin.
-- Preview filters affect only browser display. Analysis uses the original decoded image.
-- No taxonomy is inferred, and no model is considered validated by this repository alone.
-- The API is intended for local development. Do not expose it to untrusted networks without authentication, rate limiting, and operational hardening.
-- Review data permissions, challenge rules, and dependency licenses before publishing derived results.
-
-Read [the methodology](docs/methodology.md), [security guidance](docs/security.md), [scientific assumptions](docs/scientific_assumptions.md), and [environmental measurement notes](docs/environmental_impact.md) before interpreting or sharing results.
-
-## Contributing
-
-Issues and pull requests are welcome. Keep changes reproducible, add focused tests for new behavior, and never include private challenge data, generated reports containing protected information, or credentials in a contribution. Scientific claims should be supported by traceable data and a documented evaluation protocol.
-
-## License
-
-NacreAI is distributed under the [MIT License](LICENSE). This license does not grant rights to challenge datasets, images, annotations, or third-party model weights; check their individual terms.
+Le code de NacreAI est distribué sous [licence MIT](LICENSE). Cette licence ne donne aucun droit sur les données du challenge, ni sur les poids de modèles de tiers : se reporter à leurs conditions propres.
