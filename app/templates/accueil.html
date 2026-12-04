@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Accueil{% endblock %}
+{% block content %}
+<section class="card zone" style="padding: 44px; gap: 22px">
+  <p class="kicker">Identification non invasive de la nacre</p>
+  <h1 style="font-size: clamp(32px, 4vw, 46px); max-width: 760px">D'où vient cette nacre, et à quel point peut-on s'y fier ?</h1>
+  <p class="muted" style="font-size: 18px">Bivalve ou gastéropode, à partir des images micro et macro. Et « je ne sais pas » quand c'est le cas.</p>
+  <div class="row">
+    <a class="btn primary" href="/identifier">Identifier une nacre →</a>
+    <a class="btn" href="/methode">Voir la méthode</a>
+  </div>
+</section>
+
+<div class="grid3">
+  <section class="card tight zone kpi">
+    <p class="muted">Images</p>
+    <p class="value">{{ "{:,}".format(summary.images).replace(",", " ") if summary else "1 394" }}</p>
+    <p class="small muted">{% if summary %}{{ summary.micro }} micro · {{ summary.macro }} macro{% else %}982 micro · 413 macro, chiffres annoncés{% endif %}</p>
+  </section>
+  <section class="card tight zone kpi">
+    <p class="muted">Individus</p>
+    <p class="value">{{ summary.individus if summary else "—" }}</p>
+    <p class="small muted">{% if summary %}unité d'analyse{% else %}Disponible après import du descripteur{% endif %}</p>
+  </section>
+  <section class="card tight zone kpi">
+    <p class="muted">Classes visées</p>
+    <p class="value">2</p>
+    <p class="small"><span class="biv">■ Bivalve</span> · <span class="gas">▲ Gastéropode</span></p>
+  </section>
+</div>
+
+{% if demo %}
+<section class="stack">
+  <h2>Essayer avec un exemple</h2>
+  <div class="grid3">
+    {% for key, title in [("bivalve", "Réponse confiante, analyses d'accord"), ("gasteropode", "Colonnes de tablettes bien visibles"), ("indetermine", "Les deux analyses se contredisent")] %}
+    <a class="card tight zone" href="/resultat?exemple={{ key }}" style="text-decoration: none; color: inherit">
+      <p class="small">{{ ui.cls_tag(key) }}</p>
+      <p style="font-weight: 600">{{ title }}</p>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<p class="small muted">Projet ETIS × INP · Data Challenge IA Pau 2026</p>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Sobriété{% endblock %}
+{% block content %}
+<header class="stack">
+  <p class="kicker">Coût de calcul, impacts, mesure réelle</p>
+  <h1>Sobriété</h1>
+  <p class="muted">Mesure <abbr title="Bibliothèque libre (MIT) qui mesure la consommation du processeur et de la mémoire pendant un calcul">CodeCarbon</abbr> · électricité française · CPU</p>
+</header>
+
+<section class="card zone">
+  <h2>Énergie par étape</h2>
+  <div class="grid3">
+    {% for name, when in [("Extraction des caractéristiques", "Une seule fois, puis réutilisée"), ("Entraînement", "À chaque nouvelle version du modèle"), ("Une prédiction", "À chaque échantillon analysé")] %}
+    {% set step = e.steps[loop.index0] if e else None %}
+    <div class="card tight">
+      <p class="muted">{{ name }}</p>
+      <p class="display" style="font-size: 30px{% if not step %}; color: var(--tx2){% endif %}">{{ step.wh if step else "—" }}</p>
+      <p class="small muted">{{ step.detail if step else "Pas encore mesuré" }}</p>
+      <p class="small muted">{{ when }}</p>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card zone">
+  <div class="row between">
+    <h2>Où part l'énergie d'une prédiction</h2>
+    <a class="small" href="/methode">Choix des modèles</a>
+  </div>
+  {% if e %}
+  {% set colors = ["#BFD8F2", "#7FD1C0", "#D4C8F0", "#F6D8C2", "#9AA9AE"] %}
+  <div class="bar" style="height: 18px; display: flex" aria-hidden="true">
+    {% for p in e.parts %}<span style="width: {{ p.pct }}%; border-radius: 0; background: {{ colors[loop.index0 % 5] }}"></span>{% endfor %}
+  </div>
+  <div class="table-wrap">
+    <table>
+      <tbody>
+        {% for p in e.parts %}
+        <tr><th scope="row"><span aria-hidden="true" style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: {{ colors[loop.index0 % 5] }}"></span> {{ p.name }}</th>
+          <td class="muted">{{ p.what }}</td><td>{{ p.wh }}</td><td class="muted">{{ p.pct }} %</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">Pas encore mesuré.</p>
+  {% endif %}
+</section>
+
+<section class="card zone">
+  <h2>Principes appliqués</h2>
+  <div class="grid2" style="gap: 10px 24px">
+    {% for t, d in [("Modèles figés", "Aucun réseau n'est réentraîné : on se sert de ce qu'ils savent déjà."), ("Calcul une seule fois", "Les caractéristiques des images sont calculées une fois puis mises en cache."), ("CPU seulement", "Pas de carte graphique ni de serveur distant."), ("Mesure à chaque étape", "Extraction, entraînement et chaque prédiction ont leur mesure CodeCarbon."), ("Affichage sobre", "Pas d'animation au repos ; les effets nacrés se coupent d'un clic.")] %}
+    <p><span style="color: var(--link); font-weight: 700">✓</span> <strong>{{ t }}</strong> {{ ui.info(d) }}</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

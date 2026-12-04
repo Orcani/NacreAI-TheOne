@@ -1,0 +1,198 @@
+/* NacreAI : charte graphique (détail dans le README, section « Charte graphique »).
+   Aucune dépendance : polices système, pas de framework CSS. */
+
+/* 1. Jetons de couleur ------------------------------------------------- */
+:root,
+[data-theme="nuit"] {
+  --bg: #0E1416;
+  --surf: #151D20;
+  --surf2: #1C272B;
+  --line: #22303A;
+  --line2: #3A4A52;
+  --track: #22303A;
+  --tx: #E8EEF0;
+  --tx2: #9AA9AE;
+  --link: #7FD1C0;
+  --acc: #7FD1C0;
+  --on-acc: #0E1416;
+  --biv: #5B9BD5;
+  --biv-tx: #7DB3E3;
+  --gas: #E0A458;
+  --gas-tx: #E0A458;
+  --neu: #8A9499;
+  --neu-tx: #AAB4B8;
+  --cur: #1C272B;
+  --nacre-strength: .5;
+  color-scheme: dark;
+}
+
+[data-theme="jour"] {
+  --bg: #F3F6F7;
+  --surf: #FFFFFF;
+  --surf2: #EAF0F2;
+  --line: #D7E0E3;
+  --line2: #B3C0C5;
+  --track: #E1E8EA;
+  --tx: #142024;
+  --tx2: #4E5F65;
+  --link: #1D7364;
+  --acc: #7FD1C0;
+  --on-acc: #0E1416;
+  --biv: #5B9BD5;
+  --biv-tx: #2F6DA8;
+  --gas: #E0A458;
+  --gas-tx: #94560F;
+  --neu: #8A9499;
+  --neu-tx: #5E686D;
+  --cur: #E3EBEE;
+  --nacre-strength: .62;
+  color-scheme: light;
+}
+
+/* 2. Typographie et base ----------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--tx);
+  font: 16px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+h1, h2, h3, .display {
+  font-family: "Space Grotesk", Inter, system-ui, sans-serif;
+  font-weight: 600;
+  line-height: 1.15;
+  margin: 0;
+}
+h1 { font-size: clamp(28px, 3vw, 36px); }
+h2 { font-size: 20px; }
+h3 { font-size: 17px; }
+p { margin: 0; }
+a { color: var(--link); }
+abbr[title] { text-decoration: underline dotted; cursor: help; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: 4px; }
+.muted { color: var(--tx2); }
+.small { font-size: 13px; }
+.kicker { font-size: 13px; color: var(--tx2); letter-spacing: .08em; text-transform: uppercase; }
+.biv { color: var(--biv-tx); }
+.gas { color: var(--gas-tx); }
+.neu { color: var(--neu-tx); }
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 12px; top: 12px; z-index: 10; background: var(--surf); padding: 8px 12px; }
+
+/* 3. Mise en page : menu latéral + contenu ----------------------------- */
+.layout { display: flex; flex-wrap: wrap; min-height: 100vh; }
+.sidebar {
+  flex: 1 1 220px; max-width: 260px;
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 24px 14px; background: var(--surf); border-right: 1px solid var(--line);
+}
+.brand { font: 700 20px/1 "Space Grotesk", system-ui, sans-serif; letter-spacing: .04em; padding: 4px 12px 18px; color: var(--tx); text-decoration: none; }
+.sidebar nav { display: flex; flex-direction: column; gap: 4px; }
+.sidebar nav a {
+  text-decoration: none; padding: 12px; border-radius: 10px; font-size: 15px; color: var(--tx2);
+}
+.sidebar nav a:hover { color: var(--tx); background: var(--cur); }
+.sidebar nav a[aria-current="page"] { color: var(--tx); background: var(--cur); font-weight: 600; }
+.sidebar nav a.cta { color: var(--on-acc); background: var(--acc); font-weight: 600; }
+.prefs { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 18px; }
+.seg { display: flex; gap: 6px; }
+main {
+  flex: 999 1 560px; min-width: 0; max-width: 1180px;
+  padding: 24px clamp(20px, 4vw, 56px) 56px;
+  display: flex; flex-direction: column; gap: 24px;
+}
+@media (max-width: 720px) { .sidebar { max-width: none; border-right: 0; border-bottom: 1px solid var(--line); } }
+
+/* 4. Composants ---------------------------------------------------------- */
+.card { background: var(--surf); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; display: flex; flex-direction: column; gap: 14px; }
+.card.tight { padding: 18px 22px; gap: 10px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.between { justify-content: space-between; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 18px; border-radius: 10px;
+  font: 500 15px Inter, system-ui, sans-serif; text-decoration: none; cursor: pointer;
+  border: 1px solid var(--line2); background: transparent; color: var(--tx);
+}
+.btn:hover { border-color: var(--tx2); }
+.btn.primary { background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 600; min-height: 52px; padding: 0 26px; font-size: 17px; }
+.btn[aria-pressed="true"] { background: var(--tx); color: var(--bg); border-color: var(--tx); }
+.btn.small { min-height: 36px; font-size: 14px; padding: 0 12px; flex: 1; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+
+.banner { padding: 10px 14px; border-radius: 10px; border: 1px dashed var(--line2); font-size: 13px; color: var(--tx2); }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line2); font-size: 13px; }
+.pill.ok { border-color: var(--link); color: var(--link); }
+
+.info {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; margin-left: 6px; vertical-align: middle;
+  border-radius: 50%; font-size: 13px; color: var(--tx2); cursor: help; position: relative;
+}
+.info:hover::after, .info:focus::after {
+  content: attr(data-tip); position: absolute; left: 50%; top: 130%; transform: translateX(-50%);
+  width: max-content; max-width: 280px; padding: 8px 10px; border-radius: 8px; z-index: 5;
+  background: var(--tx); color: var(--bg); font: 400 13px/1.45 Inter, system-ui, sans-serif; text-transform: none; letter-spacing: 0;
+}
+
+.bar { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: 5px; background: var(--tx2); }
+.bar.thin { height: 8px; }
+.gauge { position: relative; height: 12px; border-radius: 6px; background: var(--track); }
+.gauge > span { display: block; height: 100%; border-radius: 6px; }
+.gauge > i { position: absolute; top: -5px; width: 2px; height: 22px; background: var(--tx); }
+.fill-biv { background: var(--biv) !important; }
+.fill-gas { background: var(--gas) !important; }
+.fill-neu { background: var(--neu) !important; }
+.fill-acc { background: var(--acc) !important; }
+
+.kpi { display: flex; flex-direction: column; gap: 4px; }
+.kpi .value { font: 600 34px/1.1 "Space Grotesk", system-ui, sans-serif; }
+
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 12px; text-align: left; border-top: 1px solid var(--line); }
+thead th { border-top: 0; font-size: 13px; color: var(--tx2); font-weight: 500; }
+.table-wrap { overflow-x: auto; }
+
+.empty { align-items: center; text-align: center; padding: 48px 36px; }
+.empty .dot { width: 56px; height: 56px; border-radius: 50%; border: 2px dashed var(--line2); }
+
+details > summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::after { content: "Déplier"; font-size: 14px; color: var(--link); }
+details[open] > summary::after { content: "Replier"; }
+
+.dropzone { border: 2px dashed var(--line2); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
+.dropzone input[type="file"] { color: var(--tx2); }
+.thumb { width: 64px; height: 64px; border-radius: 8px; border: 1px solid var(--line); }
+.htmx-indicator { display: none; }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: flex; }
+
+/* 5. Effet nacré : UNIQUEMENT au survol d'une zone ---------------------
+   Une zone (.zone) reçoit, sous le pointeur, un reflet irisé dont la teinte
+   tourne avec la position de la souris, comme une coquille qu'on incline.
+   Rien n'est animé au repos : aucun calcul quand la souris ne bouge pas.
+   Désactivable par le bouton « Effets nacrés » (data-fx="off" sur <html>). */
+.zone { position: relative; isolation: isolate; }
+.zone::before {
+  content: "";
+  position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .25s ease;
+  background:
+    radial-gradient(180px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, .4), transparent 60%),
+    conic-gradient(from var(--angle, 0deg) at var(--mx, 50%) var(--my, 50%),
+      #F2C4D6, #F6D8C2, #BFE8DA, #BFD8F2, #D4C8F0, #F2C4D6);
+  -webkit-mask-image: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), #000 0%, transparent 75%);
+          mask-image: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), #000 0%, transparent 75%);
+}
+.zone:hover::before { opacity: var(--nacre-strength); }
+[data-fx="off"] .zone::before { display: none; }
+@media (prefers-reduced-motion: reduce) { .zone::before { transition: none; } }

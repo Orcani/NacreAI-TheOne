@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Données{% endblock %}
+{% block content %}
+<header class="stack">
+  <p class="kicker">Analyse des données</p>
+  <h1>Données</h1>
+</header>
+
+{% if not s %}
+{{ ui.empty("Données pas encore chargées", "Cette page se remplit quand le pipeline a lu Dataset_nacre.xlsx et écrit outputs/dataset_summary.json.") }}
+{% else %}
+
+<div class="grid3">
+  {% for label, value, sub in [("Images", s.images, s.micro ~ " micro · " ~ s.macro ~ " macro"), ("Individus", s.individus, "unité d'analyse"), ("Bivalves", s.bivalves, "individus"), ("Gastéropodes", s.gasteropodes, "individus")] %}
+  <section class="card tight zone kpi">
+    <p class="muted">{{ label }}</p>
+    <p class="value">{{ "{:,}".format(value).replace(",", " ") }}</p>
+    <p class="small muted">{{ sub }}</p>
+  </section>
+  {% endfor %}
+</div>
+
+<div class="grid2">
+  <section class="card zone">
+    <h2>Part d'« Inconnu » par niveau {{ ui.info("Barre pleine : niveau identifié. Le reste : « Inconnu ». Plus on descend, moins il y a d'étiquettes fiables.") }}</h2>
+    {% for l in s.known_by_level %}
+    <div class="row" style="flex-wrap: nowrap">
+      <span style="width: 70px">{{ l.level }}</span>
+      <div class="bar" style="flex: 1"><span class="fill-acc" style="width: {{ l.known_pct }}%"></span></div>
+      <span class="muted" style="width: 48px; text-align: right">{{ 100 - l.known_pct }} %</span>
+    </div>
+    {% endfor %}
+  </section>
+
+  <section class="card zone">
+    <h2>Carte des individus {{ ui.info("UMAP : projection qui rapproche les individus aux images semblables. Un point = un individu.") }}</h2>
+    <svg viewBox="0 0 400 260" role="img" aria-label="Carte UMAP des individus" style="width: 100%; height: auto">
+      <rect x="0" y="0" width="400" height="260" rx="10" fill="var(--surf2)"/>
+      {% for key, color, shape in [("bivalve", "var(--biv)", "c"), ("gasteropode", "var(--gas)", "t"), ("inconnu", "var(--neu)", "c")] %}
+        {% for x, y in s.umap[key] %}
+          {% set px = (20 + x * 360)|round(1) %}{% set py = (20 + y * 220)|round(1) %}
+          {% if shape == "t" %}<polygon points="{{ px }},{{ py - 5 }} {{ px + 5 }},{{ py + 4 }} {{ px - 5 }},{{ py + 4 }}" fill="{{ color }}"/>
+          {% else %}<circle cx="{{ px }}" cy="{{ py }}" r="4.5" fill="{{ color }}"/>{% endif %}
+        {% endfor %}
+      {% endfor %}
+    </svg>
+    <p class="small"><span class="biv">● Bivalve</span> · <span class="gas">▲ Gastéropode</span> · <span class="neu">● Inconnu</span></p>
+  </section>
+</div>
+
+<section class="card zone">
+  <h2>Étiquettes douteuses à vérifier</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Individu</th><th scope="col">Étiquette</th><th scope="col">Ce qu'on observe</th><th scope="col">Signal</th></tr></thead>
+      <tbody>
+        {% for d in s.doubts %}
+        <tr><th scope="row">{{ d.id }}</th><td>{{ d.label }}</td><td class="muted">{{ d.seen }}</td><td><span class="pill">{{ d.why }}</span></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

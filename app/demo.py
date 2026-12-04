@@ -1,0 +1,160 @@
+"""Données de DÉMONSTRATION, toutes fictives.
+
+Utilisées seulement si NACRE_DEMO=1. Chaque page l'indique par un bandeau.
+Elles ont la même forme que les fichiers attendus dans outputs/ (voir
+results.py) : quand le pipeline produira les vrais fichiers, les gabarits
+n'auront pas à changer.
+"""
+
+from __future__ import annotations
+
+import random
+
+ANGLES = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
+
+# Courbes « vivacité de la couleur selon l'angle » (unités arbitraires, 0-100)
+MEAN_BIVALVE = [62, 58, 52, 44, 37, 31, 26, 22, 19, 17]
+MEAN_GASTRO = [48, 50, 51, 49, 45, 40, 34, 28, 23, 20]
+
+
+def _sim(rows):
+    return [{"id": i, "cls": c, "d": d} for i, c, d in rows]
+
+
+EXAMPLES = {
+    "bivalve": {
+        "individu": "lot03_ind1",
+        "verdict": "bivalve",
+        "confidence": 87,
+        "level": 1,
+        "micro": {"label": "bivalve", "p": 84},
+        "macro": {"label": "bivalve", "p": 81},
+        "curve": [60, 57, 50, 45, 36, 30, 27, 21, 20, 16],
+        "texture": "Terrasses décalées, typiques des bivalves",
+        "thickness_nm": 455,
+        "thickness_sd": 40,
+        "coherence": {"pitch_um": 0.9, "predicted_deg": 35, "observed_deg": 38, "ok": True},
+        "similar": _sim([("lot03_ind2", "bivalve", "0,12"), ("lot07_ind2", "bivalve", "0,15"),
+                         ("lot05_ind1", "bivalve", "0,19"), ("lot11_ind3", "bivalve", "0,23"),
+                         ("lot13_ind1", "gasteropode", "0,31")]),
+        "energy": "0,8 Wh · 0,04 gCO₂e",
+    },
+    "gasteropode": {
+        "individu": "lot13_ind1",
+        "verdict": "gasteropode",
+        "confidence": 78,
+        "level": 1,
+        "micro": {"label": "gasteropode", "p": 80},
+        "macro": {"label": "gasteropode", "p": 69},
+        "curve": [47, 51, 50, 50, 44, 41, 33, 29, 22, 21],
+        "texture": "Tablettes empilées en colonnes, typiques des gastéropodes",
+        "thickness_nm": 470,
+        "thickness_sd": 45,
+        "coherence": {"pitch_um": 1.1, "predicted_deg": 30, "observed_deg": 31, "ok": True},
+        "similar": _sim([("lot13_ind2", "gasteropode", "0,10"), ("lot14_ind2", "gasteropode", "0,17"),
+                         ("lot18_ind1", "gasteropode", "0,21"), ("lot16_ind1", "gasteropode", "0,26"),
+                         ("lot07_ind2", "bivalve", "0,34")]),
+        "energy": "0,8 Wh · 0,04 gCO₂e",
+    },
+    "indetermine": {
+        "individu": "lot09_ind2",
+        "verdict": "indetermine",
+        "confidence": 52,
+        "level": 0,
+        "micro": {"label": "bivalve", "p": 61},
+        "macro": {"label": "gasteropode", "p": 58},
+        "curve": [55, 54, 51, 47, 41, 35, 30, 25, 21, 18],
+        "texture": "Motif ambigu entre terrasses et colonnes",
+        "thickness_nm": 462,
+        "thickness_sd": 60,
+        "coherence": {"pitch_um": 0.9, "predicted_deg": 35, "observed_deg": 52, "ok": False},
+        "similar": _sim([("lot09_ind1", "bivalve", "0,22"), ("lot14_ind2", "gasteropode", "0,24"),
+                         ("lot05_ind1", "bivalve", "0,27"), ("lot18_ind1", "gasteropode", "0,28"),
+                         ("lot11_ind3", "bivalve", "0,30")]),
+        "energy": "0,8 Wh · 0,04 gCO₂e",
+    },
+}
+
+
+def _cloud(rng, cx, cy, n, sx, sy):
+    return [[round(cx + (rng.random() - 0.5) * sx, 3), round(cy + (rng.random() - 0.5) * sy, 3)]
+            for _ in range(n)]
+
+
+def dataset_summary():
+    rng = random.Random(7)
+    return {
+        "images": 1394, "micro": 982, "macro": 413,
+        "individus": 48, "bivalves": 27, "gasteropodes": 21,
+        "known_by_level": [
+            {"level": "Classe", "known_pct": 100}, {"level": "Ordre", "known_pct": 92},
+            {"level": "Famille", "known_pct": 71}, {"level": "Genre", "known_pct": 54},
+            {"level": "Espèce", "known_pct": 23},
+        ],
+        "doubts": [
+            {"id": "lot09_ind2", "label": "Bivalve", "seen": "Micro : bivalve · macro : gastéropode",
+             "why": "Désaccord entre analyses"},
+            {"id": "lot14_ind1", "label": "Gastéropode", "seen": "Proche du groupe des bivalves",
+             "why": "Isolé sur la carte"},
+            {"id": "lot06_ind3", "label": "Ostreida / Haliotidae", "seen": "Ordre et famille incompatibles",
+             "why": "Incohérence taxonomique"},
+        ],
+        "umap": {
+            "bivalve": _cloud(rng, 0.32, 0.40, 27, 0.34, 0.40),
+            "gasteropode": _cloud(rng, 0.70, 0.60, 21, 0.30, 0.38),
+            "inconnu": _cloud(rng, 0.52, 0.50, 6, 0.30, 0.30),
+        },
+    }
+
+
+def metrics():
+    return {
+        "threshold": None,  # fixé en validation, pas inventé ici
+        "summary": [
+            {"name": "Micro seule", "accuracy": 84, "abstention": 4, "best": False},
+            {"name": "Macro seule", "accuracy": 76, "abstention": 6, "best": False},
+            {"name": "Fusion micro + macro", "accuracy": 89, "abstention": 8, "best": True},
+        ],
+        "matrices": [
+            {"name": "Micro", "cells": [[23, 4], [4, 17]]},
+            {"name": "Macro", "cells": [[21, 6], [5, 16]]},
+            {"name": "Fusion", "cells": [[25, 2], [2, 19]]},
+        ],
+        "panels": [
+            {"title": "Modèles d’extraction (micro)", "q": "Lequel décrit le mieux les tablettes ?",
+             "note": "Les deux réseaux sont utilisés figés, sans réentraînement.",
+             "rows": [{"name": "Texture seule", "value": 74}, {"name": "ResNet-50", "value": 79},
+                      {"name": "DINOv2 ViT-S/14", "value": 82},
+                      {"name": "Texture + DINOv2", "value": 84, "best": True}]},
+            {"title": "Grossissements", "q": "Lesquels sont les plus utiles ?",
+             "note": "Question posée par le sujet : à mesurer sur les vraies images.",
+             "rows": [{"name": "×200", "value": 71}, {"name": "×500", "value": 78},
+                      {"name": "×1500", "value": 81},
+                      {"name": "Les trois combinés", "value": 84, "best": True}]},
+            {"title": "Niveau taxonomique", "q": "Jusqu’où peut-on descendre ?",
+             "note": "Sous 3 individus par classe, le niveau n’est pas évalué.",
+             "rows": [{"name": "Classe", "value": 89, "best": True}, {"name": "Ordre", "value": 72},
+                      {"name": "Famille", "value": 58}, {"name": "Genre", "value": 41}]},
+        ],
+    }
+
+
+def energy():
+    return {
+        "steps": [
+            {"name": "Extraction des caractéristiques", "wh": "42 Wh",
+             "detail": "Toutes les images · 2,1 gCO₂e", "when": "Une seule fois, puis réutilisée"},
+            {"name": "Entraînement", "wh": "0,3 Wh",
+             "detail": "Validation par individu comprise · 0,02 gCO₂e",
+             "when": "À chaque nouvelle version du modèle"},
+            {"name": "Une prédiction", "wh": "0,8 Wh", "detail": "Micro + macro · 0,04 gCO₂e",
+             "when": "À chaque échantillon analysé"},
+        ],
+        "parts": [
+            {"name": "DINOv2 ViT-S/14", "what": "micro, modèle figé", "wh": "0,52 Wh", "pct": 65},
+            {"name": "Texture", "what": "micro : Fourier, Gabor, LBP, GLCM", "wh": "0,06 Wh", "pct": 8},
+            {"name": "Courbe couleur CIELAB", "what": "macro, 10 angles", "wh": "0,04 Wh", "pct": 5},
+            {"name": "Modèle optique", "what": "macro : estimation de l’épaisseur", "wh": "0,14 Wh", "pct": 17},
+            {"name": "Classifieurs et fusion", "what": "régression logistique", "wh": "0,04 Wh", "pct": 5},
+        ],
+    }

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr" data-theme="nuit" data-fx="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}NacreAI{% endblock %} · NacreAI</title>
+  <script>
+    // Appliqué avant l'affichage pour éviter un flash de la mauvaise couleur.
+    (function () {
+      var d = document.documentElement, t = null, f = null;
+      try { t = localStorage.getItem("nacre-theme"); f = localStorage.getItem("nacre-fx"); } catch (e) {}
+      if (!t && window.matchMedia("(prefers-color-scheme: light)").matches) t = "jour";
+      if (!f && window.matchMedia("(prefers-reduced-motion: reduce)").matches) f = "off";
+      if (t) d.setAttribute("data-theme", t);
+      if (f) d.setAttribute("data-fx", f);
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/nacre.css') }}">
+  {% if htmx %}<script src="{{ url_for('static', path='vendor/htmx.min.js') }}" defer></script>{% endif %}
+  <script src="{{ url_for('static', path='js/app.js') }}" defer></script>
+</head>
+<body>
+<a class="skip" href="#contenu">Aller au contenu</a>
+<div class="layout">
+  <aside class="sidebar">
+    <a class="brand" href="/">NacreAI</a>
+    <nav aria-label="Pages">
+      {% for key, label, href in nav %}
+      <a href="{{ href }}"{% if key == page %} aria-current="page"{% endif %}{% if key == 'identifier' %} class="cta"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="prefs">
+      <div class="seg" role="group" aria-label="Thème">
+        <button type="button" class="btn small" data-set-theme="nuit" aria-pressed="true">Nuit</button>
+        <button type="button" class="btn small" data-set-theme="jour" aria-pressed="false">Jour</button>
+      </div>
+      <button type="button" class="btn small" data-toggle-fx aria-pressed="true"
+              title="Reflet irisé au survol des zones. Le couper rend l'affichage plus sobre.">Effets nacrés : activés</button>
+    </div>
+  </aside>
+  <main id="contenu">
+    {% if demo %}<p class="banner" role="note">Démonstration : toutes les valeurs affichées sont fictives. Aucune donnée du challenge n'est utilisée.</p>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Pourquoi{% endblock %}
+{% block content %}
+<header class="stack">
+  <p class="kicker">Explicabilité</p>
+  {% if r %}
+  <h1>Pourquoi « {{ classes[r.verdict].label }} » pour {{ r.individu }}</h1>
+  <a href="/resultat?exemple={{ key }}">← Retour au résultat</a>
+  {% else %}
+  <h1>Pourquoi</h1>
+  {% endif %}
+</header>
+
+{% if not r %}
+{{ ui.empty("Aucune identification à expliquer", "Lance une identification : son explication apparaîtra ici.", "/identifier", "Identifier une nacre") }}
+{% else %}
+
+<section class="card zone">
+  <h2>1. La couleur selon l'angle d'éclairage</h2>
+  {{ ui.curve_chart(sample=r.curve, bands=True) }}
+  <p>{% if r.verdict == "bivalve" %}La couleur reste vive aux petits angles puis baisse vite, comme chez les bivalves.{% elif r.verdict == "gasteropode" %}La couleur reste stable jusqu'à 30° avant de baisser, comme chez les gastéropodes.{% else %}La courbe passe entre les deux groupes : elle ne tranche pas.{% endif %}
+    {{ ui.info("Les bandes montrent la dispersion autour de chaque moyenne. Les images sont ramenées à la même exposition avant comparaison (luminosité ∝ t / N²).") }}</p>
+</section>
+
+<section class="card zone">
+  <h2>2. Le motif des tablettes au microscope</h2>
+  <div class="row" style="align-items: flex-start; gap: 24px">
+    <div class="thumb" aria-hidden="true" style="width: 180px; height: 180px; background: repeating-linear-gradient({{ '115deg' if r.verdict == 'bivalve' else '90deg' }}, var(--surf2) 0 6px, var(--line2) 6px 8px)"></div>
+    <div class="stack" style="flex: 1 1 260px">
+      <p>{{ r.texture }}.</p>
+      <p class="muted">Pas des terrasses mesuré par Fourier : ≈ {{ r.coherence.pitch_um|string|replace(".", ",") }} µm</p>
+      <p class="small muted">Image micro ×1500 · aperçu schématique</p>
+    </div>
+  </div>
+</section>
+
+<section class="card zone">
+  <h2>3. L'épaisseur des tablettes</h2>
+  <p class="display" style="font-size: 30px">≈ {{ r.thickness_nm }} nm ± {{ r.thickness_sd }} nm</p>
+  {% set pos = ((r.thickness_nm - 200) / 900 * 100)|round(1) %}
+  <div class="gauge" aria-hidden="true"><i style="left: {{ pos }}%"></i></div>
+  <div class="row between small muted"><span>200 nm</span><span>1 100 nm</span></div>
+  <p class="muted">Les plages des deux classes se recouvrent : l'épaisseur sert de contrôle, pas de preuve.</p>
+</section>
+
+<section class="card zone">
+  <h2>4. Micro et macro sont-ils cohérents ?</h2>
+  <div class="grid3">
+    <div class="card tight"><p class="small muted">Micro : pas des terrasses</p><p class="display" style="font-size: 24px">{{ r.coherence.pitch_um|string|replace(".", ",") }} µm</p></div>
+    <div class="card tight"><p class="small muted">Physique : reflet prédit vers</p><p class="display" style="font-size: 24px">{{ r.coherence.predicted_deg }}°</p></div>
+    <div class="card tight"><p class="small muted">Macro : pic observé à</p><p class="display" style="font-size: 24px">{{ r.coherence.observed_deg }}°</p></div>
+  </div>
+  <p><span class="pill{% if r.coherence.ok %} ok{% endif %}">{{ "✓ Cohérent" if r.coherence.ok else "≠ Incohérent" }}</span></p>
+</section>
+
+<p class="small muted">Ces explications décrivent ce que le modèle a utilisé, pas une preuve biologique.</p>
+{% endif %}
+{% endblock %}

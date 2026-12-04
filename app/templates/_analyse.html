@@ -1,0 +1,23 @@
+{# Réponse au dépôt d'images. Renvoyée seule par HTMX, ou incluse dans identifier.html. #}
+{% import "_macros.html" as ui %}
+{% if state == "vide" %}
+<section class="card" role="alert">
+  <h2>Aucune image reçue</h2>
+  <p class="muted">Ajoute au moins une image micro ou macro.</p>
+</section>
+{% elif state == "trop" %}
+<section class="card" role="alert">
+  <h2>Trop d'images</h2>
+  <p class="muted">Au plus {{ max_files }} images par source.</p>
+</section>
+{% elif state == "illisible" %}
+<section class="card" role="alert">
+  <h2>{{ "Une image n'a pas pu être lue" if unreadable|length == 1 else unreadable|length ~ " images n'ont pas pu être lues" }}</h2>
+  <ul class="muted" style="margin: 0; padding-left: 18px">
+    {% for name in unreadable %}<li><strong style="color: var(--tx)">{{ name }}</strong></li>{% endfor %}
+  </ul>
+  <p class="muted">Fichier abîmé, trop lourd, ou format non pris en charge. Retire-le et relance.</p>
+</section>
+{% elif state == "sans_modele" %}
+{{ ui.empty("Aucun modèle n'est encore prêt", "Disponible une fois les modèles entraînés et validés.", "/donnees", "Voir l'état des données") }}
+{% endif %}

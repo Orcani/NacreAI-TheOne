@@ -1,34 +1,76 @@
+# NacreAI - environnement commun (Data Challenge IA Pau 2026)
+# Independant du modele choisi : ResNet, VGG, DINOv2 tournent tous sur PyTorch.
+#
+# Usage :
+#   docker compose up lab        -> JupyterLab sur http://localhost:8888 (exploration)
+#   docker compose up app        -> application web sur http://localhost:8000
+#   docker compose run --rm pipeline python -m src.extract   -> traitement en lot
+
+x-common: &common
+  build: .
+  image: nacreai:dev
+  env_file:                          # COUNTRY_ISO_CODE=FRA pour CodeCarbon, JUPYTER_TOKEN, etc.
+    - path: .env
+      required: false                # le fichier peut ne pas exister (Docker Compose 2.24 ou plus recent)
+  environment:
+    TORCH_HOME: /cache/torch         # poids ResNet / VGG (torchvision)
+    HF_HOME: /cache/huggingface      # poids DINOv2 (transformers)
+  volumes:
+    - ./data:/app/data:ro            # donnees du challenge : montees en lecture seule, jamais copiees dans l'image
+    - ./src:/app/src
+    - ./outputs:/app/outputs         # features, probabilites, folds, mesures d'energie
+    - ./app:/app/app                 # code de l'app (pour les tests)
+    - ./tests:/app/tests             # tests : docker compose run --rm pipeline python -m pytest -q
+    - model-cache:/cache             # poids telecharges une seule fois (sobriete)
+
 services:
-  backend:
-    build:
-      context: .
-      dockerfile: docker/backend.Dockerfile
-    environment:
-      NACREAI_DATA_DIR: /app/data
-      NACREAI_ALLOWED_ORIGINS: http://localhost:8080,http://localhost:5173
-    volumes:
-      - ./data/raw:/app/data/raw:ro
-      - ./data/processed:/app/data/processed
-      - ./data/manifests:/app/data/manifests
-      - ./data/reports:/app/data/reports
-      - ./artifacts/experiments:/app/artifacts/experiments
+  lab:
+    <<: *common
+    command: jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root --ServerApp.token=${JUPYTER_TOKEN:-nacre}
     ports:
-      - "8000:8000"
+      - "8888:8888"
+    volumes:
+      - ./data:/app/data:ro
+      - ./src:/app/src
+      - ./outputs:/app/outputs
+      - ./notebooks:/app/notebooks
+      - model-cache:/cache
+
+  app:
+    <<: *common
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    environment:
+      TORCH_HOME: /cache/torch
+      HF_HOME: /cache/huggingface
+      NACRE_DEMO: ${NACRE_DEMO:-1}   # 1 = valeurs fictives avec bandeau ; 0 = seulement les vrais resultats
+    ports:
+      - "127.0.0.1:8000:8000"        # accessible depuis cette machine seulement (les images deposees restent locales)
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/sante')"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 15s
-  frontend:
-    build:
-      context: .
-      dockerfile: docker/frontend.Dockerfile
-      args:
-        VITE_API_BASE_URL: http://localhost:8000
-    depends_on:
-      backend:
-        condition: service_healthy
-    ports:
-      - "8080:80"
+    volumes:
+      - ./src:/app/src
+      - ./app:/app/app
+      - ./outputs:/app/outputs:ro    # l'app lit les resultats, ne les modifie pas
+      - model-cache:/cache
 
+  pipeline:
+    <<: *common
+    profiles: ["batch"]              # ne demarre pas avec "up", seulement avec "run"
+    command: ["python", "-c", "print('Exemple : docker compose run --rm pipeline python -m src.extract')"]
+
+volumes:
+  model-cache:
+
+# GPU (optionnel) : necessite le NVIDIA Container Toolkit sur la machine hote
+# et les roues PyTorch CUDA a la place des roues CPU dans le Dockerfile.
+# Ajouter alors au service concerne :
+#   deploy:
+#     resources:
+#       reservations:
+#         devices:
+#           - driver: nvidia
+#             count: all
+#             capabilities: [gpu]

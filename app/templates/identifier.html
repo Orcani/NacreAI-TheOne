@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Identifier{% endblock %}
+{% block content %}
+<header class="stack">
+  <p class="kicker">Identifier une nacre</p>
+  <h1>Déposer les images d'un coquillage</h1>
+</header>
+
+<form class="stack" method="post" action="/identifier" enctype="multipart/form-data"
+      hx-post="/identifier" hx-target="#zone-analyse" hx-encoding="multipart/form-data" hx-indicator="#chargement">
+  <div class="grid2">
+    <label class="dropzone zone">
+      <span style="font-weight: 600">Images micro</span>
+      <span class="small muted">×200, ×500, ×1500 · TIFF, PNG ou JPEG</span>
+      <input type="file" name="micro" accept="image/*,.tif,.tiff" multiple>
+    </label>
+    <label class="dropzone zone">
+      <span style="font-weight: 600">Images macro</span>
+      <span class="small muted">10 angles d'éclairage, de 0° à 90°</span>
+      <input type="file" name="macro" accept="image/*,.tif,.tiff" multiple>
+    </label>
+  </div>
+  <p class="small muted">Une seule source suffit ; les deux sont plus fiables.</p>
+  <div class="row">
+    <button class="btn primary" type="submit">Lancer l'identification</button>
+    <span class="small muted">Analyse locale : les images ne quittent pas cette machine.</span>
+  </div>
+</form>
+
+<section id="chargement" class="card htmx-indicator" aria-live="polite">
+  <p style="font-weight: 600">Analyse en cours…</p>
+  <ol class="muted small" style="margin: 0; padding-left: 18px">
+    <li>Lecture des images</li>
+    <li>Analyse micro</li>
+    <li>Analyse macro</li>
+    <li>Croisement des deux avis</li>
+  </ol>
+</section>
+
+<div id="zone-analyse" aria-live="polite">
+  {% include "_analyse.html" %}
+</div>
+{% endblock %}

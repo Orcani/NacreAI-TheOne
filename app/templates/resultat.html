@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Résultat · {{ classes[r.verdict].label }}{% endblock %}
+{% block content %}
+{% set c = classes[r.verdict] %}
+{% set agree = r.micro.label == r.macro.label %}
+<header class="row between">
+  <div class="stack">
+    <p class="kicker">Identifier une nacre</p>
+    <h1>Résultat</h1>
+    <p class="muted">Individu {{ r.individu }}</p>
+  </div>
+  {% if demo %}
+  <div class="seg" role="group" aria-label="Exemples">
+    {% for k in ["bivalve", "gasteropode", "indetermine"] %}
+    <a class="btn" href="/resultat?exemple={{ k }}" {% if k == key %}aria-current="true" style="background: var(--tx); color: var(--bg)"{% endif %}>{{ classes[k].label }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</header>
+
+{% if sources != "deux" %}
+<p class="banner" role="note">Une seule source ({{ sources }}) : le croisement micro / macro n'est pas possible, la confiance est plus faible.</p>
+{% endif %}
+
+{# Verdict : la réponse d'abord #}
+<section class="card zone" style="padding: 32px; gap: 22px" aria-labelledby="verdict">
+  <div class="row between" style="align-items: flex-end">
+    <div class="stack" style="gap: 4px">
+      <p class="muted">{{ "Sous le seuil de confiance" if r.verdict == "indetermine" else "Origine biologique probable" }}</p>
+      <p id="verdict" class="display" style="font-size: clamp(40px, 5vw, 54px); font-weight: 700">{{ c.label }}</p>
+      <p class="{{ c.css }}">{{ c.mark }} {{ c.long }}</p>
+    </div>
+    <div class="stack" style="min-width: 280px; flex: 0 1 380px">
+      <div class="row between">
+        <span class="muted">Confiance {{ ui.info("Trait vertical : seuil d'abstention, fixé en validation. En dessous, l'outil répond « Indéterminé ».") }}</span>
+        <span class="display" style="font-size: 42px">{{ r.confidence }} %</span>
+      </div>
+      <div class="gauge" role="meter" aria-label="Confiance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ r.confidence }}">
+        <span class="fill-{{ c.css }}" style="width: {{ r.confidence }}%"></span>
+        {% if threshold %}<i style="left: {{ threshold }}%" aria-hidden="true"></i>{% endif %}
+      </div>
+      <p class="small muted">{{ "Seuil : " ~ threshold ~ " %" if threshold else "Seuil fixé en validation" }}</p>
+    </div>
+  </div>
+  <div class="row">
+    <span class="small muted">Niveau atteint</span>
+    {% for name in ["Classe", "Ordre", "Famille", "Genre", "Espèce"] %}
+    <span class="pill{% if loop.index <= r.level %} ok{% endif %}">{{ "✓" if loop.index <= r.level else "–" }} {{ name }}</span>
+    {% endfor %}
+  </div>
+  {% if r.verdict == "indetermine" %}
+  <p class="muted">Une analyse en laboratoire est conseillée.</p>
+  {% endif %}
+</section>
+
+{# Avis de chaque analyse #}
+<section class="card zone" aria-labelledby="avis">
+  <div class="row between">
+    <h2 id="avis">Avis de chaque analyse</h2>
+    <span class="pill{% if agree %} ok{% endif %}">{{ "✓ Accord" if agree else "≠ Désaccord" }}</span>
+  </div>
+  {% for name, what, b in [("Micro", "microstructure", r.micro), ("Macro", "iridescence", r.macro)] %}
+  {% set bc = classes[b.label] %}
+  <div class="stack" style="gap: 6px">
+    <div class="row between"><span><strong>{{ name }}</strong> <span class="muted">· {{ what }}</span></span><span class="{{ bc.css }}">{{ bc.label }} · {{ b.p }} %</span></div>
+    <div class="bar"><span class="fill-{{ bc.css }}" style="width: {{ b.p }}%"></span></div>
+  </div>
+  {% endfor %}
+  {% if not agree %}
+  <p>Avis divergents : étiquette à vérifier {{ ui.info("Causes possibles : étiquette d'origine douteuse, surface polie ou vernie, zone de prise de vue peu représentative.") }}</p>
+  {% endif %}
+</section>
+
+{# Pourquoi : dépliable #}
+<details class="card zone" open>
+  <summary><h2>Pourquoi ?</h2></summary>
+  <div class="grid2">
+    <div class="stack">
+      <p><strong>Couleur selon l'angle d'éclairage</strong></p>
+      {{ ui.curve_chart(sample=r.curve) }}
+    </div>
+    <div class="stack">
+      <p><strong>Motif des tablettes</strong></p>
+      <p class="muted">{{ r.texture }}</p>
+      <p><strong>Épaisseur estimée des <abbr title="Plaquettes d'aragonite empilées qui forment la nacre">tablettes</abbr></strong>{{ ui.info("Déduite de la courbe macro par le modèle optique") }}</p>
+      <p class="display" style="font-size: 30px">≈ {{ r.thickness_nm }} nm</p>
+      <a href="/pourquoi?exemple={{ key }}">Voir l'explication complète</a>
+    </div>
+  </div>
+</details>
+
+{# Coquillages les plus proches #}
+<section class="card zone" aria-labelledby="proches">
+  <h2 id="proches">Coquillages de référence les plus proches {{ ui.info("Individus de la base dont les images ressemblent le plus (distance : plus c'est petit, plus c'est proche).") }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Individu</th><th scope="col">Classe</th><th scope="col">Distance</th></tr></thead>
+      <tbody>
+        {% for s in r.similar %}
+        <tr><th scope="row">{{ s.id }}</th><td>{{ ui.cls_tag(s.cls) }}</td><td class="muted">{{ s.d }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<p class="small muted">Énergie de cette prédiction : {{ r.energy }} · <a href="/sobriete">Sobriété</a></p>
+{% endblock %}

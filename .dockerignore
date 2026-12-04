@@ -1,14 +1,21 @@
-.git
-.venv
-**/__pycache__
-**/.pytest_cache
-**/node_modules
-**/dist
-data/raw
-data/processed
-data/manifests
-data/reports
-artifacts
+# Les données du challenge ne doivent jamais entrer dans l'image (diffusion interdite)
+data/
+outputs/
+notebooks/.ipynb_checkpoints/
+.git/
 .env
+.env.*
+__pycache__/
 *.pyc
 
+# Rien d'utile à l'image : environnements locaux et ancienne application
+.venv/
+**/node_modules
+frontend/
+backend/
+artifacts/
+docker/
+
+# Notes personnelles
+CLAUDE.md
+GUIDE_DEVOPS.md

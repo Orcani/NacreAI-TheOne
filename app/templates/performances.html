@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Performances{% endblock %}
+{% block content %}
+<header class="stack">
+  <p class="kicker">Pertinence des modèles</p>
+  <h1>Performances</h1>
+  <p class="muted">Validation par individu {{ ui.info("LeaveOneGroupOut : on teste sur un individu jamais vu à l'entraînement, et on recommence pour chaque individu. Détail dans Méthode.") }}</p>
+</header>
+
+{% if not m %}
+{{ ui.empty("Pas encore de résultats", "Cette page se remplit quand la validation a écrit outputs/metrics.json.", "/methode", "Voir la méthode") }}
+{% else %}
+
+<section class="card zone">
+  <h2>Exactitude par individu</h2>
+  {% for row in m.summary %}
+  <div class="stack" style="gap: 6px">
+    <div class="row between"><span style="font-weight: {{ 700 if row.best else 500 }}">{{ row.name }}</span><span>{{ row.accuracy }} % <span class="small muted">· abstention {{ row.abstention }} %</span></span></div>
+    <div class="bar"><span class="{{ 'fill-acc' if row.best }}" style="width: {{ row.accuracy }}%"></span></div>
+  </div>
+  {% endfor %}
+</section>
+
+<section class="card zone">
+  <h2>Matrices de confusion {{ ui.info("Lignes : vraie classe. Colonnes : classe prédite. La diagonale compte les bonnes réponses.") }}</h2>
+  <div class="grid3">
+    {% for mat in m.matrices %}
+    {% set mx = [mat.cells[0][0], mat.cells[0][1], mat.cells[1][0], mat.cells[1][1]]|max %}
+    <div class="stack">
+      <p style="font-weight: 600">{{ mat.name }}</p>
+      <table style="text-align: center">
+        <thead><tr><th></th><th scope="col">■ prédit</th><th scope="col">▲ prédit</th></tr></thead>
+        <tbody>
+          {% for label, cells in [("■ vrai", mat.cells[0]), ("▲ vrai", mat.cells[1])] %}
+          <tr><th scope="row">{{ label }}</th>
+            {% for v in cells %}<td style="background: color-mix(in srgb, var(--acc) {{ (12 + 78 * v / mx)|round|int }}%, transparent)">{{ v }}</td>{% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="grid3">
+  {% for p in m.panels %}
+  <section class="card tight zone">
+    <h3>{{ p.title }} {{ ui.info(p.note) }}</h3>
+    <p class="small muted">{{ p.q }}</p>
+    {% for row in p.rows %}
+    <div class="stack" style="gap: 4px">
+      <div class="row between small"><span style="font-weight: {{ 600 if row.best else 400 }}">{{ row.name }}</span><span>{{ row.value }} %</span></div>
+      <div class="bar thin"><span class="{{ 'fill-acc' if row.best }}" style="width: {{ row.value }}%"></span></div>
+    </div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}
