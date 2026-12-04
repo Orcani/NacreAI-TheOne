@@ -30,6 +30,10 @@ python-multipart # Apache-2.0, depot d'images (formulaires)
 matplotlib
 jupyterlab
 pytest           # MIT
+pytest-cov       # MIT, couverture des tests
+ruff             # MIT, controle du style
+pip-licenses     # MIT, inventaire des licences (regle OSI du challenge)
 
-# Une fois l'image construite et testee : figer les versions avec
-#   docker compose run --rm lab pip freeze > requirements.lock
+# Apres une modification de ce fichier : ajouter la version figee (paquet==version)
+# dans requirements.lock, puis make check.
+# L'image s'installe depuis requirements.lock, pas depuis ce fichier.

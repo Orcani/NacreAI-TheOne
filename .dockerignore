@@ -23,3 +23,8 @@ GUIDE_DEVOPS.md
 # Instructions pour agents IA : inutiles dans l image
 AGENTS.md
 .agents
+
+# Outillage DevOps : inutile dans l image
+.github
+.pre-commit-config.yaml
+Makefile

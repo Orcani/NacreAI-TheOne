@@ -1,0 +1,45 @@
+# Contrôles lancés à chaque commit. Installer une fois : pipx install pre-commit && make hooks
+# Lancer sur tout le dépôt : pre-commit run --all-files
+exclude: ^(app/static/vendor/|backend/|frontend/)
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: \.md$
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=no]
+        exclude: \.(ps1|cmd|bat)$
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: detect-private-key
+      # Bloque l'ajout par erreur d'images du challenge ou de poids de modèles
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: no-commit-to-branch
+        args: [--branch, main]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff
+        args: [--fix]
+
+  # Détection de secrets (clés, tokens)
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.23.3
+    hooks:
+      - id: gitleaks
+
+  # Interdit tout fichier ajouté dans data/ ou outputs/ (sauf .gitkeep)
+  - repo: local
+    hooks:
+      - id: pas-de-donnees-du-challenge
+        name: Aucune donnée du challenge
+        entry: Les fichiers de data/ et outputs/ ne vont pas dans Git
+        language: fail
+        files: ^(data|outputs)/
+        exclude: \.gitkeep$

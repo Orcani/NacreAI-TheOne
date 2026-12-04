@@ -1,0 +1,19 @@
+version: 2
+updates:
+  # Image de base python:3.11-slim (correctifs de sécurité du système)
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+
+  # Actions GitHub épinglées par empreinte SHA
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+# Les paquets Python ne sont pas suivis ici : Dependabot ne lit pas requirements.lock.
+# Pour les mettre à jour : modifier requirements.lock à la main (paquet==version), puis make check.

@@ -1,0 +1,17 @@
+# Réglages des outils de qualité (pas un paquet installable).
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = ["backend", "frontend", "experiments", "scripts", "artifacts", "notebooks"]
+
+[tool.ruff.lint]
+# E/W : style, F : erreurs, I : ordre des imports, B : pièges courants, UP : syntaxe moderne
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.coverage.run]
+source = ["app", "src"]
