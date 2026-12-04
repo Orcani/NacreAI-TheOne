@@ -19,3 +19,7 @@ docker/
 # Notes personnelles
 CLAUDE.md
 GUIDE_DEVOPS.md
+
+# Instructions pour agents IA : inutiles dans l image
+AGENTS.md
+.agents
