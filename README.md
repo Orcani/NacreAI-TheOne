@@ -246,9 +246,9 @@ All images from a specimen remain in the same partition. The holdout requires at
 
 In **Model benchmark**, review the class manifest, choose one or more backbones, choose a modality, confirm the review, and select **Run selected model(s)**. Backbone selection (which architecture) is separate from modality selection (which image rows). The app reads only the selected manifest rows, extracts frozen features, compares the same logistic-regression head with grouped holdout and cross-validation, and saves reusable heads in `artifacts/models/`. All three backbones are selected by default. This is not full backbone fine-tuning; it is a transfer-learning feature-extraction workflow suited to the current small number of independent specimens.
 
-Select one evaluated backbone with **Use for identification**. **AI identification** then accepts up to 12 local image uploads and returns predictions using only manifest labels. Scores are not calibrated biological probabilities. **Explainability** shows the nearest labeled training specimens by cosine similarity; these are example-based references, not causal explanations or taxonomic proof. The first run may download model weights; it does not scan the whole raw image directory, only manifest-listed images for the selected modality.
+Select one evaluated backbone with **Use for identification**. **AI identification** then accepts up to 12 local image uploads and returns predictions using only manifest labels. Scores are not calibrated biological probabilities. **Explainability** displays a reduced preview of the latest successful input, its class scores, and the nearest labeled training specimens by cosine similarity. These examples are not causal explanations or taxonomic proof; the original upload is not retained. The first run may download model weights; it does not scan the whole raw image directory, only manifest-listed images for the selected modality.
 
-**Green AI** displays elapsed time and peak process/GPU memory. GPU energy is integrated from NVML power samples when available; CPU and whole-system energy are not measured, and missing values are shown as unavailable rather than estimated. Measurements are saved with pretrained benchmark records.
+**Green AI** compares benchmark runtime, peak process memory, peak GPU allocation, and measured GPU energy, when available. It visualizes each resource against the largest value in that chart and highlights the active model. GPU energy is integrated from NVML power samples; CPU and whole-system energy, carbon emissions, and water use are not measured. Missing values are shown as unavailable rather than estimated, and comparisons are meaningful only under comparable hardware and workloads. Measurements are saved with pretrained benchmark records.
 
 ## Interface and API
 
@@ -259,8 +259,8 @@ The frontend provides:
 - **Image laboratory** — upload or inspect local images, zoom/pan/full screen, compare two images, and inspect descriptive features.
 - **Model benchmark** — launch grouped baselines or compare pretrained vision backbones from the reviewed class-manifest draft.
 - **AI identification** — classify one or more uploaded images using an explicitly selected local model.
-- **Explainability** — inspect nearest labeled training specimens for the latest prediction.
-- **Green AI** — inspect recorded runtime, memory, and optional NVML GPU energy measurements.
+- **Explainability** — review the latest input preview, prediction scores, and nearest labeled training specimens; no causal saliency map is fabricated.
+- **Green AI** — compare measured runtime, memory, and optional NVML GPU energy with visual resource bars and explicit measurement limits.
 - **Experiments** — browse saved holdout and grouped cross-validation results.
 
 API endpoints include `/api/health`, `/api/system/info`, `/api/dataset/*`, `/api/audit/*`, `/api/images/*`, `/api/experiments/*`, `/api/vision/*`, `/api/identification/*`, `/api/explainability/*`, `/api/environmental/summary`, and `/api/reports`. Browse the full schema at `/docs` while the API is running.

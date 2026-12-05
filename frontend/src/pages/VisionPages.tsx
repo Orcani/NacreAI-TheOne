@@ -250,7 +250,7 @@ export function IdentificationPage() {
           setError(null)
         }} disabled={!activeModel || running} />
       </label>
-      <p className="muted-copy">{files.length} selected · maximum 12 images and 100 MiB combined per request (backend configurable). Files are analyzed locally and are not saved.</p>
+      <p className="muted-copy">{files.length} selected · maximum 12 images and 100 MiB combined per request (backend configurable). Original uploads are not retained; a reduced preview of the latest result is kept locally.</p>
       {error && <div className="inline-alert" role="alert">{error}</div>}
       <button className="button-primary" type="button" onClick={() => void identify()} disabled={!activeModel || !files.length || running}>
         {running ? <LoaderCircle className="spin" size={15} /> : <Activity size={15} />}
@@ -259,14 +259,45 @@ export function IdentificationPage() {
     </section>
     {result && <section className="panel vision-panel">
       <div className="panel-title"><span>RESULTS · {result.backbone_name}</span><Link to="/explainability">Open explainability</Link></div>
-      <div className="classification-results">{result.items.map(item => <article className="classification-card" key={`${item.sha256}-${item.filename}`}>
-        <div className="classification-header"><div><b>{item.filename}</b><small>{item.width} × {item.height} · {item.format}</small></div><div className="prediction-label"><span>{item.predicted_label}</span><small>{(item.confidence * 100).toFixed(1)}% model score</small></div></div>
-        <div className="probability-list">{Object.entries(item.class_probabilities).sort((a, b) => b[1] - a[1]).map(([label, probability]) => <div key={label}><span>{label}</span><span>{(probability * 100).toFixed(1)}%</span><div className="probability-track"><i style={{ width: `${Math.min(100, probability * 100)}%` }} /></div></div>)}</div>
+      <p className="science-note">A reduced local preview is retained for the latest prediction so you can review it below and in Explainability. The original upload is not stored.</p>
+      <div className="classification-results">{result.items.map((item, index) => <article className="classification-card" key={`${item.sha256}-${item.filename}`}>
+        <div className="prediction-result-layout">
+          <PredictionPreview predictionId={result.prediction_id} imageIndex={index} filename={item.filename} className="prediction-preview" />
+          <div className="prediction-result-content">
+            <div className="classification-header"><div><b>{item.filename}</b><small>{item.width} × {item.height} · {item.format}</small></div><div className="prediction-label"><span>{item.predicted_label}</span><small>{(item.confidence * 100).toFixed(1)}% uncalibrated score</small></div></div>
+            <div className="probability-list">{Object.entries(item.class_probabilities).sort((a, b) => b[1] - a[1]).map(([label, probability]) => <div key={label}><span>{label}</span><span>{(probability * 100).toFixed(1)}%</span><div className="probability-track"><i style={{ width: `${Math.min(100, probability * 100)}%` }} /></div></div>)}</div>
+          </div>
+        </div>
         <details><summary>Nearest labeled specimens</summary><ul className="similarity-list">{item.nearest_specimens.map(specimen => <li key={`${specimen.specimen_id}-${specimen.image_path}`}><span><b>{specimen.label}</b> · {specimen.specimen_id}<small>{specimen.image_path}</small></span><span>{specimen.cosine_similarity.toFixed(3)}</span></li>)}</ul></details>
       </article>)}</div>
       <p className="science-note">{result.scientific_note}</p>
     </section>}
   </div>
+}
+
+function PredictionPreview({
+  predictionId,
+  imageIndex,
+  filename,
+  className,
+}: {
+  predictionId: string
+  imageIndex: number
+  filename: string
+  className: string
+}) {
+  const [unavailable, setUnavailable] = useState(false)
+  if (unavailable) {
+    return <div className={`${className} prediction-preview-unavailable`} role="img" aria-label={`Preview unavailable for ${filename}`}>
+      Preview unavailable
+    </div>
+  }
+  return <img
+    className={className}
+    src={api.predictionPreviewUrl(predictionId, imageIndex)}
+    alt={`Reduced preview of ${filename}`}
+    onError={() => setUnavailable(true)}
+  />
 }
 
 export function ExplainabilityPage() {
@@ -282,26 +313,161 @@ export function ExplainabilityPage() {
     return () => { active = false }
   }, [])
   return <div className="page-stack">
-    <div className="page-intro"><div className="eyebrow">EXAMPLE-BASED EXPLANATION</div><h1>Explainability</h1><p>Inspect which labeled training specimens are nearest to the latest AI identification in the selected model’s feature space.</p></div>
+    <div className="page-intro"><div className="eyebrow">EXAMPLE-BASED EXPLANATION</div><h1>Explainability</h1><p>Review the latest model prediction, its class scores, the input preview, and the closest labeled training specimens. These are comparison aids, not causal evidence.</p></div>
     {loading && <section className="panel loading-state" role="status"><LoaderCircle className="spin" size={15} /> Loading the latest explanation…</section>}
     {error && <section className="panel empty-route"><h2>No explanation available</h2><p>{error}</p><Link className="button-primary" to="/identification">Run AI identification</Link></section>}
     {result && <section className="panel vision-panel">
       <div className="panel-title"><span>{result.backbone_name} · {new Date(result.generated_at).toLocaleString()}</span><Link to="/identification">New identification</Link></div>
-      {result.items.map(item => <article className="explanation-item" key={`${item.sha256}-${item.filename}`}>
-        <h2>{item.filename} → {item.predicted_label} ({(item.confidence * 100).toFixed(1)}% model score)</h2>
-        <div className="table-scroll"><table className="metrics-table"><thead><tr><th>NEAREST TRAINING SPECIMEN</th><th>ANNOTATED LABEL</th><th>COSINE SIMILARITY</th></tr></thead><tbody>
-          {item.nearest_specimens.map(specimen => <tr key={`${specimen.specimen_id}-${specimen.image_path}`}><td>{specimen.specimen_id}<small className="table-subtext">{specimen.image_path}</small></td><td>{specimen.label}</td><td>{specimen.cosine_similarity.toFixed(3)}</td></tr>)}
-        </tbody></table></div>
-      </article>)}
-      <p className="science-note">{result.scientific_note} Similarity is an example-based aid, not a causal explanation.</p>
+      <div className="explanation-flow" aria-label="How the prediction is produced">
+        <div><small>01 · INPUT</small><b>Image</b><span>Reduced preview of the analyzed file</span></div>
+        <div><small>02 · REPRESENTATION</small><b>Frozen backbone</b><span>Converts pixels into visual features</span></div>
+        <div><small>03 · CLASSIFICATION</small><b>Logistic-regression head</b><span>Ranks the reviewed manifest labels</span></div>
+        <div><small>04 · COMPARISON</small><b>Nearest specimens</b><span>Cosine similarity in feature space</span></div>
+      </div>
+      <div className="science-note explanation-boundary">
+        This view exposes the model output and example-based evidence. It does not show which pixels caused the prediction: no saliency map or causal explanation is computed.
+      </div>
+      {result.items.map((item, index) => {
+        const scores = Object.entries(item.class_probabilities).sort((a, b) => b[1] - a[1])
+        return <article className="explanation-item-card" key={`${item.sha256}-${item.filename}`}>
+          <div className="explanation-result-layout">
+            <figure className="explanation-preview">
+              <PredictionPreview predictionId={result.prediction_id} imageIndex={index} filename={item.filename} className="explanation-preview-image" />
+              <figcaption>{item.filename} · {item.width} × {item.height} · {item.format}<br />Reduced preview only; original is not retained. If unavailable, run identification again.</figcaption>
+            </figure>
+            <div className="explanation-verdict">
+              <span className="verdict-kicker">MODEL PREDICTION · REVIEW REQUIRED</span>
+              <h2>{item.predicted_label}</h2>
+              <div className="verdict-score">{(item.confidence * 100).toFixed(1)}<small>% model score</small></div>
+              <p>The highest classifier score selects this label. It is not a calibrated probability that the biological identification is correct.</p>
+              <div className="explanation-metadata">
+                <span>Model<b>{result.backbone_name}</b></span>
+                <span>Analyzed<b>{new Date(result.generated_at).toLocaleString()}</b></span>
+              </div>
+            </div>
+          </div>
+          <div className="explanation-evidence-grid">
+            <section className="explanation-evidence">
+              <div className="evidence-heading"><h3>Scores for each class</h3><span>Higher score → model preference</span></div>
+              <div className="explanation-score-list">{scores.map(([label, score]) => (
+                <div className="explanation-score-row" key={label}>
+                  <div><span>{label}{label === item.predicted_label && <b className="predicted-tag">PREDICTED</b>}</span><strong>{(score * 100).toFixed(1)}%</strong></div>
+                  <div className="explanation-score-track" role="meter" aria-label={`${label} classifier score`} aria-valuemin={0} aria-valuemax={1} aria-valuenow={score}>
+                    <i style={{ width: `${Math.min(100, Math.max(0, score * 100))}%` }} />
+                  </div>
+                </div>
+              ))}</div>
+              <p className="evidence-caption">These logistic-regression scores are uncalibrated. A high score is not a guarantee of correctness.</p>
+            </section>
+            <section className="explanation-evidence">
+              <div className="evidence-heading"><h3>Closest labeled specimens</h3><span>Top {item.nearest_specimens.length} by cosine similarity</span></div>
+              <p className="evidence-caption">The label comes from the training manifest. Similarity describes closeness in this backbone’s feature space, not certainty.</p>
+              <div className="nearest-specimen-list">{item.nearest_specimens.map((specimen, referenceIndex) => {
+                const marker = Math.max(0, Math.min(100, ((specimen.cosine_similarity + 1) / 2) * 100))
+                return <article className="nearest-specimen-card" key={`${specimen.specimen_id}-${specimen.image_path}`}>
+                  <div className="nearest-specimen-heading">
+                    <span className="reference-number">REFERENCE {referenceIndex + 1}</span>
+                    <strong>{specimen.cosine_similarity.toFixed(3)}</strong>
+                  </div>
+                  <b>{specimen.label}{specimen.label === item.predicted_label && <span className="predicted-tag">MATCHES PREDICTION</span>}</b>
+                  <span className="specimen-id">{specimen.specimen_id}</span>
+                  <div className="cosine-meter" role="meter" aria-label={`Cosine similarity to ${specimen.specimen_id}`} aria-valuemin={-1} aria-valuemax={1} aria-valuenow={specimen.cosine_similarity}>
+                    <i style={{ left: `${marker}%` }} />
+                  </div>
+                  <div className="cosine-scale"><span>−1</span><span>0</span><span>+1</span></div>
+                  <small className="table-subtext">{specimen.image_path}</small>
+                </article>
+              })}</div>
+            </section>
+          </div>
+        </article>
+      })}
+      <div className="explanation-limits">
+        <h3>How to use this result</h3>
+        <ul>
+          <li>Compare the prediction with the class scores and the labels of its nearest training specimens.</li>
+          <li>Review the original image, acquisition conditions, and annotation before drawing a conclusion.</li>
+          <li>Disagreement between the predicted class and nearest examples is a reason for extra review, not a model verdict.</li>
+        </ul>
+      </div>
+      <p className="science-note">{result.scientific_note} A reduced preview is retained for the latest prediction when generated; original uploaded files are not retained.</p>
     </section>}
   </div>
 }
 
-function bytesLabel(bytes: number | null): string {
-  if (bytes === null) return 'Unavailable'
-  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 ** 2).toFixed(2)} MB`
+function formatBytes(bytes: number | null): string {
+  if (bytes === null) return 'Not measured'
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GiB`
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(0)} KiB`
+  return `${(bytes / 1024 ** 2).toFixed(0)} MiB`
+}
+
+function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${seconds.toFixed(1)} s`
+  const minutes = Math.floor(seconds / 60)
+  const remaining = Math.round(seconds % 60)
+  return `${minutes} min ${remaining} s`
+}
+
+function formatEnergy(energyWh: number | null): string {
+  if (energyWh === null) return 'Not measured'
+  if (energyWh > 0 && energyWh < 0.0001) return '<0.0001 Wh'
+  return `${energyWh.toFixed(4)} Wh`
+}
+
+function maximumOf(values: Array<number | null>): number | null {
+  const measured = values.filter((value): value is number => value !== null)
+  return measured.length ? Math.max(...measured) : null
+}
+
+function ResourceStat({ label, value, detail }: { label: string; value: string; detail: string }) {
+  return <article className="resource-stat">
+    <span>{label}</span>
+    <strong>{value}</strong>
+    <small>{detail}</small>
+  </article>
+}
+
+function ResourceComparison({
+  title,
+  description,
+  runs,
+  activeModelId,
+  getValue,
+  formatValue,
+  unavailableText,
+}: {
+  title: string
+  description: string
+  runs: EnvironmentalSummary['runs']
+  activeModelId: string | null
+  getValue: (metrics: EnvironmentalSummary['runs'][number]['metrics']) => number | null
+  formatValue: (value: number | null) => string
+  unavailableText: string
+}) {
+  const values = runs.map(run => getValue(run.metrics))
+  const maximum = maximumOf(values)
+  return <section className="resource-chart">
+    <div className="resource-chart-heading"><h3>{title}</h3><span>{description}</span></div>
+    <div className="resource-chart-rows">
+      {runs.map(run => {
+        const value = getValue(run.metrics)
+        const width = value === null || !maximum ? 0 : (value / maximum) * 100
+        const reason = run.metrics.gpu_energy_unavailable_reason
+        return <div className={`resource-chart-row${run.model_id === activeModelId ? ' active' : ''}`} key={run.model_id}>
+          <div className="resource-chart-label">
+            <span>{run.model_name}{run.model_id === activeModelId && <b className="active-model-tag">ACTIVE</b>}</span>
+            <strong title={value === null ? reason ?? unavailableText : undefined}>{formatValue(value)}</strong>
+          </div>
+          {value === null
+            ? <small className="resource-unavailable">{title === 'GPU energy' && reason ? reason : unavailableText}</small>
+            : <div className="resource-track" role="meter" aria-label={`${run.model_name} ${title}`} aria-valuemin={0} aria-valuemax={maximum || 1} aria-valuenow={value}>
+              <i style={{ width: `${width}%` }} />
+            </div>}
+        </div>
+      })}
+    </div>
+  </section>
 }
 
 export function GreenAIPage() {
@@ -316,18 +482,76 @@ export function GreenAIPage() {
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [])
+  const runs = summary?.runs ?? []
+  const totalDuration = runs.reduce((total, run) => total + run.metrics.duration_seconds, 0)
+  const measuredEnergy = runs
+    .map(run => run.metrics.gpu_energy_wh)
+    .filter((value): value is number => value !== null)
+  const totalEnergy = measuredEnergy.length
+    ? measuredEnergy.reduce((total, value) => total + value, 0)
+    : null
+  const peakProcessMemory = maximumOf(runs.map(run => run.metrics.peak_process_memory_bytes))
+  const peakGpuMemory = maximumOf(runs.map(run => run.metrics.peak_gpu_memory_bytes))
   return <div className="page-stack">
-    <div className="page-intro"><div className="eyebrow">MEASURED RESOURCES</div><h1>Green AI</h1><p>View runtime, process memory, GPU memory, and GPU energy measured during pretrained-model benchmarking. Unavailable measurements are shown as such; they are not estimated.</p></div>
+    <div className="page-intro"><div className="eyebrow">MEASURED RESOURCES</div><h1>Green AI</h1><p>Compare the measured runtime and memory footprint of each pretrained backbone. GPU energy is shown only when sampled successfully; missing environmental data is never estimated.</p></div>
     {loading && <section className="panel loading-state" role="status"><LoaderCircle className="spin" size={15} /> Loading resource measurements…</section>}
     {error && <div className="inline-alert" role="alert">{error}</div>}
     {summary && <section className="panel vision-panel">
-      <div className="panel-title"><span>RESOURCE MEASUREMENTS · {summary.runs.length} MODEL RUNS</span></div>
+      <div className="panel-title"><span>RESOURCE PROFILE · {runs.length} MODEL RUNS</span><span>{summary.measurements_available ? 'RECORDED' : 'NO RUNS'}</span></div>
       <p className="muted-copy">{summary.message}</p>
-      {!summary.measurements_available && <div className="vision-empty"><p>No measurement is available yet. Run a pretrained comparison from Model benchmark.</p><Link className="button-primary" to="/benchmark">Open Model benchmark</Link></div>}
-      {!!summary.runs.length && <div className="table-scroll"><table className="metrics-table"><thead><tr><th>MODEL</th><th>TIME</th><th>PEAK PROCESS RAM</th><th>PEAK GPU RAM</th><th>GPU ENERGY</th></tr></thead><tbody>
-        {summary.runs.map(run => <tr key={run.model_id}><td>{run.model_name}</td><td>{run.metrics.duration_seconds.toFixed(1)} s</td><td>{bytesLabel(run.metrics.peak_process_memory_bytes)}</td><td>{bytesLabel(run.metrics.peak_gpu_memory_bytes)}</td><td>{run.metrics.gpu_energy_wh === null ? <>Not measured<small className="table-subtext">{run.metrics.gpu_energy_unavailable_reason ?? 'GPU energy unavailable'}</small></> : `${run.metrics.gpu_energy_wh.toFixed(4)} Wh`}</td></tr>)}
-      </tbody></table></div>}
-      {!!summary.runs.length && <p className="science-note">GPU energy is integrated from NVML power samples when available. It excludes CPU and whole-system energy; compare results only across similar hardware and conditions.</p>}
+      {!summary.measurements_available && <div className="vision-empty"><p>No benchmark resource record is available yet. Run a pretrained comparison from Model benchmark.</p><Link className="button-primary" to="/benchmark">Open Model benchmark</Link></div>}
+      {!!runs.length && <>
+        <div className="resource-stat-grid">
+          <ResourceStat label="RECORDED RUNS" value={String(runs.length)} detail="One entry per saved backbone result" />
+          <ResourceStat label="CUMULATIVE BENCHMARK TIME" value={formatDuration(totalDuration)} detail="Sum of the listed model runtimes" />
+          <ResourceStat label="HIGHEST PROCESS RAM" value={formatBytes(peakProcessMemory)} detail="Peak resident memory across listed runs" />
+          <ResourceStat label="HIGHEST GPU MEMORY" value={formatBytes(peakGpuMemory)} detail="Peak PyTorch allocation; unavailable for CPU runs" />
+          <ResourceStat label="MEASURED GPU ENERGY" value={formatEnergy(totalEnergy)} detail={`${measuredEnergy.length} of ${runs.length} runs have energy readings`} />
+        </div>
+        <div className="resource-chart-grid">
+          <ResourceComparison
+            title="Runtime"
+            description="Wall-clock seconds; shorter bars mean less time."
+            runs={runs}
+            activeModelId={summary.active_model_id}
+            getValue={metrics => metrics.duration_seconds}
+            formatValue={value => value === null ? 'Not measured' : formatDuration(value)}
+            unavailableText="Runtime was not recorded"
+          />
+          <ResourceComparison
+            title="Process RAM peak"
+            description="Peak resident memory of the NacreAI backend process."
+            runs={runs}
+            activeModelId={summary.active_model_id}
+            getValue={metrics => metrics.peak_process_memory_bytes}
+            formatValue={formatBytes}
+            unavailableText="Process memory was not recorded"
+          />
+          <ResourceComparison
+            title="GPU memory peak"
+            description="Peak memory allocated by PyTorch on the GPU."
+            runs={runs}
+            activeModelId={summary.active_model_id}
+            getValue={metrics => metrics.peak_gpu_memory_bytes}
+            formatValue={formatBytes}
+            unavailableText="No CUDA allocation was recorded"
+          />
+          <ResourceComparison
+            title="GPU energy"
+            description="NVML power samples integrated over the benchmark."
+            runs={runs}
+            activeModelId={summary.active_model_id}
+            getValue={metrics => metrics.gpu_energy_wh}
+            formatValue={formatEnergy}
+            unavailableText="GPU energy was unavailable"
+          />
+        </div>
+        <div className="resource-method-grid">
+          <article><b>What is measured</b><p>Elapsed time and process RAM are sampled during model comparison. GPU memory is the peak PyTorch allocation. GPU energy integrates NVML device-power samples when available.</p></article>
+          <article><b>What is not measured</b><p>CPU energy, whole-system electricity, carbon emissions, water use, and hardware manufacturing impact are not measured or estimated here.</p></article>
+          <article><b>How to compare</b><p>Bars are scaled to the largest value in each chart. Compare runs only when hardware, model workload, software, and measurement conditions are similar.</p></article>
+        </div>
+      </>}
     </section>}
   </div>
 }

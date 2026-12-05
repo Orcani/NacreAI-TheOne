@@ -173,9 +173,12 @@ def _encode_images(
     monitor: "_ResourceMonitor | None" = None,
     specimen_ids: list[str] | None = None,
     check_cross_specimen_duplicates: bool = False,
+    preview_dir: Path | None = None,
 ) -> tuple[np.ndarray, list[dict[str, Any]]]:
     from PIL import Image
 
+    if preview_dir is not None:
+        preview_dir.mkdir(parents=True, exist_ok=True)
     features: list[np.ndarray] = []
     metadata: list[dict[str, Any]] = []
     pending: list[Any] = []
@@ -217,6 +220,9 @@ def _encode_images(
                 )
         image = Image.fromarray(decoded.rgb)
         pending.append(transform(image))
+        if preview_dir is not None:
+            image.thumbnail((720, 720), Image.Resampling.LANCZOS)
+            image.save(preview_dir / f"{index}.jpg", format="JPEG", quality=82, optimize=True)
         metadata.append({
             "filename": name,
             "sha256": decoded.sha256,
@@ -627,59 +633,81 @@ def predict_images(
     encoder, transform, device = _new_encoder(
         backbone_id, torch, timm, create_transform, resolve_config,
     )
-    embeddings, metadata = _encode_images(
-        images, transform, encoder, device, torch, max_pixels, 4 if device.type == "cuda" else 2,
-    )
-    estimator = artifact["estimator"]
-    probabilities = estimator.predict_proba(embeddings)
-    class_labels = list(artifact["class_labels"])
-    references = np.asarray(artifact["reference_embeddings"], dtype=np.float32)
-    reference_norms = np.linalg.norm(references, axis=1)
-    normalized_references = references / np.maximum(reference_norms[:, None], 1e-12)
-    normalized_queries = embeddings / np.maximum(np.linalg.norm(embeddings, axis=1, keepdims=True), 1e-12)
-    similarities = normalized_queries @ normalized_references.T
-    items = []
-    for index, image_info in enumerate(metadata):
-        class_probabilities = {
-            label: float(probabilities[index, class_labels.index(label)])
-            for label in class_labels
-        }
-        predicted_label = max(class_probabilities, key=class_probabilities.get)
-        nearest = []
-        seen_specimens: set[str] = set()
-        for reference_index in np.argsort(similarities[index])[::-1]:
-            specimen_id = artifact["reference_specimen_ids"][int(reference_index)]
-            if specimen_id in seen_specimens:
-                continue
-            seen_specimens.add(specimen_id)
-            nearest.append({
-                "specimen_id": specimen_id,
-                "label": artifact["reference_labels"][int(reference_index)],
-                "image_path": artifact["reference_paths"][int(reference_index)],
-                "cosine_similarity": float(similarities[index, reference_index]),
+    prediction_dir.mkdir(parents=True, exist_ok=True)
+    prediction_id = uuid.uuid4().hex
+    preview_storage = prediction_dir / "previews"
+    preview_storage.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(dir=prediction_dir, prefix=".prediction-previews-") as temporary_dir:
+        temporary_preview_dir = Path(temporary_dir)
+        embeddings, metadata = _encode_images(
+            images,
+            transform,
+            encoder,
+            device,
+            torch,
+            max_pixels,
+            4 if device.type == "cuda" else 2,
+            preview_dir=temporary_preview_dir,
+        )
+        estimator = artifact["estimator"]
+        probabilities = estimator.predict_proba(embeddings)
+        class_labels = list(artifact["class_labels"])
+        references = np.asarray(artifact["reference_embeddings"], dtype=np.float32)
+        reference_norms = np.linalg.norm(references, axis=1)
+        normalized_references = references / np.maximum(reference_norms[:, None], 1e-12)
+        normalized_queries = embeddings / np.maximum(np.linalg.norm(embeddings, axis=1, keepdims=True), 1e-12)
+        similarities = normalized_queries @ normalized_references.T
+        items = []
+        for index, image_info in enumerate(metadata):
+            class_probabilities = {
+                label: float(probabilities[index, class_labels.index(label)])
+                for label in class_labels
+            }
+            predicted_label = max(class_probabilities, key=class_probabilities.get)
+            nearest = []
+            seen_specimens: set[str] = set()
+            for reference_index in np.argsort(similarities[index])[::-1]:
+                specimen_id = artifact["reference_specimen_ids"][int(reference_index)]
+                if specimen_id in seen_specimens:
+                    continue
+                seen_specimens.add(specimen_id)
+                nearest.append({
+                    "specimen_id": specimen_id,
+                    "label": artifact["reference_labels"][int(reference_index)],
+                    "image_path": artifact["reference_paths"][int(reference_index)],
+                    "cosine_similarity": float(similarities[index, reference_index]),
+                })
+                if len(nearest) == 3:
+                    break
+            items.append({
+                **image_info,
+                "predicted_label": predicted_label,
+                "confidence": class_probabilities[predicted_label],
+                "class_probabilities": class_probabilities,
+                "nearest_specimens": nearest,
             })
-            if len(nearest) == 3:
-                break
-        items.append({
-            **image_info,
-            "predicted_label": predicted_label,
-            "confidence": class_probabilities[predicted_label],
-            "class_probabilities": class_probabilities,
-            "nearest_specimens": nearest,
-        })
-    result: dict[str, Any] = {
-        "prediction_id": uuid.uuid4().hex,
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-        "model_id": active_model_id,
-        "backbone_id": backbone_id,
-        "backbone_name": BACKBONES[backbone_id]["display_name"],
-        "items": items,
-        "scientific_note": (
-            "Confidence is the logistic-regression class probability and is not calibrated. "
-            "Nearest specimens are similarity references, not causal explanations or taxonomic proof."
-        ),
-    }
-    _atomic_json(prediction_dir / "latest.json", result)
+        result: dict[str, Any] = {
+            "prediction_id": prediction_id,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "model_id": active_model_id,
+            "backbone_id": backbone_id,
+            "backbone_name": BACKBONES[backbone_id]["display_name"],
+            "items": items,
+            "scientific_note": (
+                "Confidence is the logistic-regression class probability and is not calibrated. "
+                "Nearest specimens are similarity references, not causal explanations or taxonomic proof."
+            ),
+        }
+        for index in range(len(items)):
+            os.replace(
+                temporary_preview_dir / f"{index}.jpg",
+                preview_storage / f"{prediction_id}-{index}.jpg",
+            )
+        _atomic_json(prediction_dir / "latest.json", result)
+        for previous_preview in preview_storage.glob("*.jpg"):
+            if not previous_preview.name.startswith(f"{prediction_id}-"):
+                previous_preview.unlink()
     return result
 
 

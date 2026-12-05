@@ -80,6 +80,8 @@ export const api = {
     return request<IdentificationResult>('/api/identification/predict', { method: 'POST', body: form })
   },
   latestExplainability: () => request<IdentificationResult>('/api/explainability/latest'),
+  predictionPreviewUrl: (predictionId: string, imageIndex: number) =>
+    `${API_BASE}/api/explainability/latest/images/${encodeURIComponent(predictionId)}/${imageIndex}`,
   environmentalSummary: () => request<EnvironmentalSummary>('/api/environmental/summary'),
 }
 

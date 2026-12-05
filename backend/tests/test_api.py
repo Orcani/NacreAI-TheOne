@@ -354,3 +354,24 @@ def test_identification_caps_combined_upload_size(monkeypatch) -> None:
     assert response.status_code == 413
     assert response.json()["detail"] == "Combined image uploads exceed the 1 MiB identification limit"
 
+
+def test_latest_explainability_image_serves_only_current_prediction_preview(tmp_path, monkeypatch) -> None:
+    prediction_id = "e" * 32
+    prediction_dir = tmp_path / "predictions"
+    preview_dir = prediction_dir / "previews"
+    preview_dir.mkdir(parents=True)
+    Image.new("RGB", (12, 8), color=(100, 140, 180)).save(preview_dir / f"{prediction_id}-0.jpg")
+    monkeypatch.setattr(api, "VISION_PREDICTIONS_DIR", prediction_dir)
+    monkeypatch.setattr(
+        api,
+        "latest_prediction",
+        lambda _prediction_dir: {"prediction_id": prediction_id, "items": [{}]},
+    )
+
+    response = client.get(f"/api/explainability/latest/images/{prediction_id}/0")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    assert client.get(f"/api/explainability/latest/images/{prediction_id}/1").status_code == 404
+    assert client.get(f"/api/explainability/latest/images/{'f' * 32}/0").status_code == 404
+

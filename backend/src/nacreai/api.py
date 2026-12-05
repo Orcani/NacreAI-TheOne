@@ -626,6 +626,20 @@ def latest_explainability() -> dict[str, object]:
     return result
 
 
+@app.get("/api/explainability/latest/images/{prediction_id}/{image_index}")
+def latest_explainability_image(prediction_id: str, image_index: int) -> FileResponse:
+    result = latest_prediction(VISION_PREDICTIONS_DIR)
+    if result is None or result["prediction_id"] != prediction_id:
+        raise HTTPException(status_code=404, detail="Prediction preview was not found")
+    items = result.get("items", [])
+    if image_index < 0 or image_index >= len(items):
+        raise HTTPException(status_code=404, detail="Prediction preview was not found")
+    preview_path = VISION_PREDICTIONS_DIR / "previews" / f"{prediction_id}-{image_index}.jpg"
+    if not preview_path.is_file():
+        raise HTTPException(status_code=404, detail="Prediction preview was not found")
+    return FileResponse(preview_path, media_type="image/jpeg")
+
+
 @app.get("/api/environmental/summary")
 def environmental_summary() -> dict[str, object]:
     registered = list_registered_models(VISION_MODELS_DIR)

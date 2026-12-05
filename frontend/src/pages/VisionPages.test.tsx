@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ExplainabilityPage, IdentificationPage, PretrainedBenchmarkPanel } from './VisionPages'
+import { ExplainabilityPage, GreenAIPage, IdentificationPage, PretrainedBenchmarkPanel } from './VisionPages'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -96,8 +96,60 @@ describe('pretrained vision pages', () => {
     )))
     render(<MemoryRouter><ExplainabilityPage /></MemoryRouter>)
 
-    expect(await screen.findByText(/shell\.png → Bivalve/)).toBeInTheDocument()
+    const preview = await screen.findByRole('img', { name: 'Reduced preview of shell.png' })
+    expect(preview).toHaveAttribute(
+      'src',
+      'http://localhost:8000/api/explainability/latest/images/' + 'b'.repeat(32) + '/0',
+    )
+    expect(screen.getByText('MODEL PREDICTION · REVIEW REQUIRED')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Bivalve' })).toBeInTheDocument()
     expect(screen.getByText('lot:1|individu:1')).toBeInTheDocument()
     expect(screen.getByText('0.930')).toBeInTheDocument()
+    fireEvent.error(preview)
+    expect(screen.getByRole('img', { name: 'Preview unavailable for shell.png' })).toBeInTheDocument()
+  })
+
+  it('visualizes measured resource use and labels GPU energy as unavailable when missing', async () => {
+    const summary = {
+      measurements_available: true,
+      message: 'Measurements cover the pretrained benchmark.',
+      active_model_id: 'efficientnet-model',
+      runs: [{
+        experiment_id: 'a'.repeat(32),
+        model_id: 'efficientnet-model',
+        model_name: 'EfficientNetV2-S',
+        metrics: {
+          duration_seconds: 633.3,
+          peak_process_memory_bytes: 1024 ** 3,
+          peak_gpu_memory_bytes: 512 * 1024 ** 2,
+          gpu_energy_wh: 0.012345,
+          gpu_energy_measurement: 'NVML power samples integrated with trapezoidal rule',
+          gpu_energy_unavailable_reason: null,
+        },
+      }, {
+        experiment_id: 'c'.repeat(32),
+        model_id: 'dinov2-model',
+        model_name: 'DINOv2 ViT-B/14',
+        metrics: {
+          duration_seconds: 841.2,
+          peak_process_memory_bytes: null,
+          peak_gpu_memory_bytes: null,
+          gpu_energy_wh: null,
+          gpu_energy_measurement: 'unavailable',
+          gpu_energy_unavailable_reason: 'NVML unavailable',
+        },
+      }],
+    }
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(
+      new Response(JSON.stringify(summary), { status: 200 }),
+    )))
+    render(<GreenAIPage />)
+
+    expect(await screen.findByText('RESOURCE PROFILE · 2 MODEL RUNS')).toBeInTheDocument()
+    expect(screen.getAllByText('1.00 GiB')).toHaveLength(2)
+    expect(screen.getAllByText('0.0123 Wh')).toHaveLength(2)
+    expect(screen.getByText('NVML unavailable')).toBeInTheDocument()
+    expect(screen.getAllByRole('meter').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('ACTIVE').length).toBeGreaterThan(0)
   })
 })

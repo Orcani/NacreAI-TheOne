@@ -100,12 +100,27 @@ def test_pretrained_benchmark_saves_activatable_model_and_predicts(tmp_path, mon
     active = pretrained.activate_registered_model(models_dir, selected["model_id"])
     assert active["model_id"] == selected["model_id"]
 
+    prediction_dir = tmp_path / "artifacts" / "predictions"
     prediction = pretrained.predict_images(
         models_dir,
-        tmp_path / "artifacts" / "predictions",
+        prediction_dir,
         [("query.png", (image_root / "Bivalve-0.png").read_bytes())],
         max_pixels=50_000_000,
     )
     assert prediction["items"][0]["predicted_label"] in {"Bivalve", "Gasteropode"}
     assert len(prediction["items"][0]["nearest_specimens"]) == 3
-    assert pretrained.latest_prediction(tmp_path / "artifacts" / "predictions") == prediction
+    preview_path = prediction_dir / "previews" / f"{prediction['prediction_id']}-0.jpg"
+    assert preview_path.is_file()
+    with Image.open(preview_path) as preview:
+        assert preview.format == "JPEG"
+        assert max(preview.size) <= 720
+    assert pretrained.latest_prediction(prediction_dir) == prediction
+
+    next_prediction = pretrained.predict_images(
+        models_dir,
+        prediction_dir,
+        [("query.png", (image_root / "Bivalve-0.png").read_bytes())],
+        max_pixels=50_000_000,
+    )
+    saved_previews = list((prediction_dir / "previews").glob("*.jpg"))
+    assert [path.name for path in saved_previews] == [f"{next_prediction['prediction_id']}-0.jpg"]
