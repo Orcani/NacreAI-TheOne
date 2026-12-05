@@ -42,7 +42,7 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image, UnidentifiedImageError
 from starlette.datastructures import UploadFile  # type renvoyé par request.form()
 
-from app import demo, monitoring, results
+from app import demo, monitoring, perf, results
 
 BASE = Path(__file__).resolve().parent
 DEMO = os.environ.get("NACRE_DEMO", "0") == "1"
@@ -104,15 +104,19 @@ templates.env.globals.update(
     nav=NAV, nav_projet=NAV_PROJET, demo=DEMO, classes=CLASSES, angles=demo.ANGLES,
     svg_points=svg_points, svg_band=svg_band,
 )
+templates.env.filters.update(score=perf.fr_score, pct=perf.fr_pct)
 
 
 def render(request: Request, template: str, page: str, **ctx) -> HTMLResponse:
     return templates.TemplateResponse(request, template, {"page": page, **ctx})
 
 
+def _metrics():
+    return results.metrics() or (demo.metrics() if DEMO else None)
+
+
 def _threshold():
-    m = results.metrics() or (demo.metrics() if DEMO else None)
-    return (m or {}).get("threshold")
+    return perf.threshold(_metrics())
 
 
 # --- Résultats d'identification ---
@@ -306,8 +310,7 @@ def donnees(request: Request):
 
 @app.get("/performances", response_class=HTMLResponse)
 def performances(request: Request):
-    m = results.metrics() or (demo.metrics() if DEMO else None)
-    return render(request, "performances.html", "performances", m=m)
+    return render(request, "performances.html", "performances", p=perf.prepare(_metrics(), CLASSES))
 
 
 @app.get("/sobriete", response_class=HTMLResponse)

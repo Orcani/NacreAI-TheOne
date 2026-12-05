@@ -184,14 +184,23 @@ def test_resultat_inconnu_redirige(monkeypatch, tmp_path):
 
 
 def test_performances_partielles(monkeypatch, tmp_path):
-    """Matrice vide, champs manquants : la page s'affiche quand même."""
-    (tmp_path / "metrics.json").write_text(json.dumps({
-        "summary": [{"name": "Micro seule", "accuracy": 80}],
-        "matrices": [{"name": "Micro", "cells": [[0, 0], [0, 0]]}, {"name": "Abîmée", "cells": [[1]]}],
-    }), encoding="utf-8")
+    """Matrice abîmée, champs manquants : la page s'affiche quand même."""
+    (tmp_path / "metrics.json").write_text(json.dumps({"experiments": [{
+        "name": "Micro seule", "classes": ["bivalve", "gasteropode"],
+        "images": {"macro_f1": 0.8, "confusion": [[1]]}, "individuals": {"total": "?"},
+    }]}), encoding="utf-8")
     client = make_client(monkeypatch, tmp_path, demo=False)
     r = client.get("/performances")
-    assert r.status_code == 200 and "Micro seule" in r.text and "abstention" not in r.text
+    assert r.status_code == 200 and "Micro seule" in r.text and "0,80" in r.text
+    assert "Matrices de confusion" not in r.text and "Abstention" not in r.text
+
+
+def test_performances_demo_complete(monkeypatch, tmp_path):
+    client = make_client(monkeypatch, tmp_path, demo=True)
+    page = client.get("/performances").text
+    for texte in ("Tâche évaluée", "classe majoritaire", "Score par pli", "Par individu (après vote)",
+                  "44 / 48 bien classés", "Toutes les expériences", "Haliotis ou Pinctada (genre)"):
+        assert texte in page
 
 
 # --- Corrections P1 de l'audit Antigravity ---

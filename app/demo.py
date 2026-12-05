@@ -107,34 +107,48 @@ def dataset_summary():
     }
 
 
-def metrics():
+def _exp(name, inputs, model, img_f1, ind_f1, **extra):
+    """Expérience fictive au format de metrics.json (voir docs/FORMAT_METRICS.md)."""
     return {
+        "name": name, "task": "Bivalve ou gastéropode (classe)", "inputs": inputs, "model": model,
+        "retained": False, "classes": ["bivalve", "gasteropode"],
+        "validation": {"method": "StratifiedGroupKFold", "groups": "lot_individu", "n_folds": 5,
+                       "individuals": {"bivalve": 27, "gasteropode": 21},
+                       "images": {"bivalve": 610, "gasteropode": 430}},
+        "images": {"macro_f1": img_f1},
+        "individuals": {"macro_f1": ind_f1},
+        "baseline": {"rule": "classe majoritaire de l'entraînement",
+                     "images": {"accuracy": 0.587, "macro_f1": 0.37},
+                     "individuals": {"accuracy": 0.5625, "macro_f1": 0.36}},
+        **extra,
+    }
+
+
+def metrics():
+    fusion = _exp("Fusion micro + macro", "micro + macro",
+                  "DINOv2 ViT-S/14 figé + texture → régression logistique", 0.90, 0.915, retained=True)
+    fusion["images"] = {"accuracy": 0.907, "macro_f1": 0.90, "f1": {"bivalve": 0.92, "gasteropode": 0.89},
+                        "confusion": [[565, 45], [52, 378]]}
+    fusion["individuals"] = {"vote": "moyenne des probabilités", "correct": 44, "total": 48, "ties": 0,
+                             "accuracy": 0.917, "macro_f1": 0.915, "confusion": [[25, 2], [2, 19]]}
+    fusion["folds"] = [{"fold": i + 1, "images": 208, "individuals": n, "accuracy": a, "macro_f1": f}
+                       for i, (n, a, f) in enumerate([(10, 0.95, 0.94), (10, 0.89, 0.88), (9, 0.93, 0.92),
+                                                      (10, 0.86, 0.85), (9, 0.92, 0.91)])]
+    genre = _exp("Genre, micro seule", "micro", "DINOv2 ViT-S/14 figé → régression logistique", 0.88, 0.92)
+    genre.update(task="Haliotis ou Pinctada (genre)", classes=["haliotis", "pinctada"])
+    genre["validation"] = {"method": "StratifiedGroupKFold", "groups": "lot_individu", "n_folds": 3,
+                           "individuals": {"haliotis": 6, "pinctada": 7}}
+    genre["baseline"] = {"rule": "classe majoritaire de l'entraînement",
+                         "individuals": {"accuracy": 0.538, "macro_f1": 0.35}}
+    return {
+        "format": 1,
         "threshold": None,  # fixé en validation, pas inventé ici
-        "summary": [
-            {"name": "Micro seule", "accuracy": 84, "abstention": 4, "best": False},
-            {"name": "Macro seule", "accuracy": 76, "abstention": 6, "best": False},
-            {"name": "Fusion micro + macro", "accuracy": 89, "abstention": 8, "best": True},
-        ],
-        "matrices": [
-            {"name": "Micro", "cells": [[23, 4], [4, 17]]},
-            {"name": "Macro", "cells": [[21, 6], [5, 16]]},
-            {"name": "Fusion", "cells": [[25, 2], [2, 19]]},
-        ],
-        "panels": [
-            {"title": "Modèles d’extraction (micro)", "q": "Lequel décrit le mieux les tablettes ?",
-             "note": "Les deux réseaux sont utilisés figés, sans réentraînement.",
-             "rows": [{"name": "Texture seule", "value": 74}, {"name": "ResNet-50", "value": 79},
-                      {"name": "DINOv2 ViT-S/14", "value": 82},
-                      {"name": "Texture + DINOv2", "value": 84, "best": True}]},
-            {"title": "Grossissements", "q": "Lesquels sont les plus utiles ?",
-             "note": "Question posée par le sujet : à mesurer sur les vraies images.",
-             "rows": [{"name": "×200", "value": 71}, {"name": "×500", "value": 78},
-                      {"name": "×1500", "value": 81},
-                      {"name": "Les trois combinés", "value": 84, "best": True}]},
-            {"title": "Niveau taxonomique", "q": "Jusqu’où peut-on descendre ?",
-             "note": "Sous 3 individus par classe, le niveau n’est pas évalué.",
-             "rows": [{"name": "Classe", "value": 89, "best": True}, {"name": "Ordre", "value": 72},
-                      {"name": "Famille", "value": 58}, {"name": "Genre", "value": 41}]},
+        "experiments": [
+            fusion,
+            _exp("Micro seule", "micro", "DINOv2 ViT-S/14 figé → régression logistique", 0.83, 0.85),
+            _exp("Macro seule", "macro", "Courbe couleur CIELAB → régression logistique", 0.74, 0.77),
+            _exp("Texture seule", "micro", "Fourier, Gabor, LBP, GLCM → forêt aléatoire", 0.80, 0.83),
+            genre,
         ],
     }
 

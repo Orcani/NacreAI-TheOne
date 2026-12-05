@@ -307,6 +307,10 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th, td { padding: 12px; text-align: left; border-top: 1px solid var(--line); }
 thead th { border-top: 0; font-size: 13px; color: var(--tx2); font-weight: 500; }
 .table-wrap { overflow-x: auto; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; }
+.facts dt { color: var(--tx2); }
+.facts dd { margin: 0; }
+@media (max-width: 480px) { .facts { grid-template-columns: 1fr; gap: 2px; } .facts dd { margin-bottom: 8px; } }
 
 .empty { align-items: center; text-align: center; padding: 48px 36px; }
 .empty .dot { width: 56px; height: 56px; border-radius: 50%; border: 2px dashed var(--line2); }
