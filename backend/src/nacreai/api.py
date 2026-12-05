@@ -14,7 +14,7 @@ import psutil
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from PIL import Image, ImageOps
 from starlette.concurrency import run_in_threadpool
 
@@ -35,10 +35,15 @@ from .pretrained import (
     PretrainedInputError,
     VisionRuntimeError,
     activate_registered_model,
+    get_saved_prediction,
     latest_prediction,
+    latest_inference_resource_benchmark,
     list_benchmarks,
+    list_prediction_history,
     list_registered_models,
+    prediction_history_csv,
     predict_images,
+    run_inference_resource_benchmark,
     run_pretrained_benchmark,
 )
 
@@ -50,6 +55,7 @@ _vision_operation_lock = Lock()
 _active_experiment_job_id: str | None = None
 _active_vision_job_id: str | None = None
 VISION_EXPERIMENTS_DIR = Path("artifacts/pretrained_experiments")
+VISION_INFERENCE_RUNS_DIR = VISION_EXPERIMENTS_DIR / "inference_resources"
 VISION_MODELS_DIR = Path("artifacts/models")
 VISION_PREDICTIONS_DIR = Path("artifacts/predictions")
 app = FastAPI(title="NacreAI API", version="0.1.0", description="Local-first scientific image analysis API")
@@ -618,6 +624,42 @@ async def identify_images(files: Annotated[list[UploadFile], File()]) -> dict[st
         _vision_operation_lock.release()
 
 
+@app.get("/api/identification/history")
+def identification_history() -> dict[str, object]:
+    return list_prediction_history(VISION_PREDICTIONS_DIR)
+
+
+@app.get("/api/identification/history.csv")
+def export_identification_history_csv() -> Response:
+    return Response(
+        content=prediction_history_csv(VISION_PREDICTIONS_DIR),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="nacreai-identification-history.csv"'},
+    )
+
+
+@app.get("/api/identification/history/{prediction_id}")
+def saved_identification(prediction_id: str) -> dict[str, object]:
+    result = get_saved_prediction(VISION_PREDICTIONS_DIR, prediction_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Saved identification was not found")
+    return result
+
+
+@app.get("/api/identification/history/{prediction_id}/images/{image_index}")
+def saved_identification_image(prediction_id: str, image_index: int) -> FileResponse:
+    result = get_saved_prediction(VISION_PREDICTIONS_DIR, prediction_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Saved identification preview was not found")
+    items = result.get("items", [])
+    if image_index < 0 or image_index >= len(items):
+        raise HTTPException(status_code=404, detail="Saved identification preview was not found")
+    preview_path = VISION_PREDICTIONS_DIR / "previews" / f"{prediction_id}-{image_index}.jpg"
+    if not preview_path.is_file():
+        raise HTTPException(status_code=404, detail="Saved identification preview was not found")
+    return FileResponse(preview_path, media_type="image/jpeg")
+
+
 @app.get("/api/explainability/latest")
 def latest_explainability() -> dict[str, object]:
     result = latest_prediction(VISION_PREDICTIONS_DIR)
@@ -661,7 +703,57 @@ def environmental_summary() -> dict[str, object]:
         ),
         "active_model_id": registered["active_model_id"],
         "runs": measured,
+        "latest_inference_benchmark": latest_inference_resource_benchmark(VISION_INFERENCE_RUNS_DIR),
     }
+
+
+@app.post("/api/environmental/inference-benchmark/run", status_code=202)
+def start_inference_resource_benchmark() -> dict[str, object]:
+    global _active_vision_job_id
+
+    registered = list_registered_models(VISION_MODELS_DIR)
+    if registered["active_model_id"] is None:
+        raise HTTPException(status_code=409, detail="Select a model from a completed benchmark first")
+    manifest_path = settings.data_dir / "manifests" / "nacre_class_manifest_draft.csv"
+    image_root = settings.challenge_images_path
+    if not manifest_path.is_file():
+        raise HTTPException(status_code=404, detail="The reviewed class manifest is missing")
+    if not image_root.is_dir():
+        raise HTTPException(status_code=404, detail="The configured student image directory does not exist")
+    if "dataset_jury" in {part.casefold() for part in image_root.parts}:
+        raise HTTPException(status_code=400, detail="The jury split cannot be used for resource comparisons")
+
+    with _vision_submission_lock:
+        if _active_vision_job_id:
+            active_job = job_manager.get(_active_vision_job_id)
+            if active_job and active_job["status"] in {"queued", "running"}:
+                raise HTTPException(status_code=409, detail="A pretrained vision operation is already running")
+            _active_vision_job_id = None
+
+        def measure_inference_resources() -> dict[str, object]:
+            with _vision_operation_lock:
+                return run_inference_resource_benchmark(
+                    manifest_path,
+                    image_root,
+                    VISION_EXPERIMENTS_DIR,
+                    VISION_MODELS_DIR,
+                    VISION_INFERENCE_RUNS_DIR,
+                    max_pixels=settings.max_image_pixels,
+                )
+
+        job = job_manager.submit("inference resource comparison", measure_inference_resources)
+        _active_vision_job_id = job.job_id
+    return job_manager.get(job.job_id) or {}
+
+
+@app.get("/api/environmental/inference-benchmark/jobs/{job_id}")
+def inference_resource_benchmark_job(job_id: str) -> dict[str, object]:
+    if not re.fullmatch(r"[a-f0-9]{32}", job_id):
+        raise HTTPException(status_code=404, detail="Inference resource job not found")
+    job = job_manager.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Inference resource job not found")
+    return job
 
 
 @app.get("/api/reports")

@@ -1,4 +1,5 @@
 import csv
+import json
 import time
 from io import BytesIO
 from pathlib import Path
@@ -26,11 +27,24 @@ def png_bytes() -> bytes:
 def test_health_and_empty_scientific_state(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(api.settings, "data_dir", tmp_path / "data")
     monkeypatch.setattr(api, "VISION_MODELS_DIR", tmp_path / "models")
+    monkeypatch.setattr(api, "VISION_INFERENCE_RUNS_DIR", tmp_path / "inference_resources")
     assert client.get("/api/health").json()["status"] == "ok"
     summary = client.get("/api/dataset/summary").json()
     assert summary["image_count"] == 0
     assert client.get("/api/models").json()["total"] == 0
-    assert client.get("/api/environmental/summary").json()["measurements_available"] is False
+    environmental = client.get("/api/environmental/summary").json()
+    assert environmental["measurements_available"] is False
+    assert environmental["latest_inference_benchmark"] is None
+
+
+def test_inference_resource_api_requires_an_active_benchmark_model(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(api, "VISION_MODELS_DIR", tmp_path / "models")
+
+    response = client.post("/api/environmental/inference-benchmark/run")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Select a model from a completed benchmark first"
+    assert client.get("/api/environmental/inference-benchmark/jobs/not-a-job").status_code == 404
 
 
 def test_image_analysis_returns_descriptive_features_without_classification() -> None:
@@ -374,4 +388,53 @@ def test_latest_explainability_image_serves_only_current_prediction_preview(tmp_
     assert response.headers["content-type"] == "image/jpeg"
     assert client.get(f"/api/explainability/latest/images/{prediction_id}/1").status_code == 404
     assert client.get(f"/api/explainability/latest/images/{'f' * 32}/0").status_code == 404
+
+
+def test_identification_history_serves_saved_results_previews_and_csv(tmp_path, monkeypatch) -> None:
+    prediction_dir = tmp_path / "predictions"
+    history_dir = prediction_dir / "history"
+    preview_dir = prediction_dir / "previews"
+    history_dir.mkdir(parents=True)
+    preview_dir.mkdir()
+    prediction_ids = ["a" * 32, "b" * 32]
+    for index, prediction_id in enumerate(prediction_ids):
+        prediction = {
+            "prediction_id": prediction_id,
+            "generated_at": f"2026-01-0{index + 1}T00:00:00+00:00",
+            "model_id": "model-1",
+            "backbone_name": "ConvNeXt-Tiny",
+            "items": [{
+                "filename": f"shell-{index}.png",
+                "sha256": "c" * 64,
+                "width": 48,
+                "height": 32,
+                "format": "PNG",
+                "predicted_label": "Bivalve",
+                "confidence": 0.8,
+                "class_probabilities": {"Bivalve": 0.8, "Gasteropode": 0.2},
+                "nearest_specimens": [],
+            }],
+        }
+        (history_dir / f"{prediction_id}.json").write_text(json.dumps(prediction), encoding="utf-8")
+        Image.new("RGB", (12, 8), color=(100, 140, 180)).save(preview_dir / f"{prediction_id}-0.jpg")
+    monkeypatch.setattr(api, "VISION_PREDICTIONS_DIR", prediction_dir)
+
+    history = client.get("/api/identification/history")
+    assert history.status_code == 200
+    assert [item["prediction_id"] for item in history.json()["items"]] == prediction_ids[::-1]
+    assert history.json()["items"][0]["predicted_labels"] == ["Bivalve"]
+
+    saved = client.get(f"/api/identification/history/{prediction_ids[0]}")
+    assert saved.status_code == 200
+    assert saved.json()["items"][0]["filename"] == "shell-0.png"
+    preview = client.get(f"/api/identification/history/{prediction_ids[0]}/images/0")
+    assert preview.status_code == 200
+    assert preview.headers["content-type"] == "image/jpeg"
+    assert client.get("/api/identification/history/not-a-valid-id").status_code == 404
+
+    exported = client.get("/api/identification/history.csv")
+    assert exported.status_code == 200
+    assert "attachment;" in exported.headers["content-disposition"]
+    assert "shell-0.png" in exported.text
+    assert "shell-1.png" in exported.text
 

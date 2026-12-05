@@ -1,5 +1,6 @@
 import csv
 import hashlib
+import io
 import json
 import os
 import re
@@ -44,6 +45,8 @@ BACKBONES: dict[str, dict[str, str]] = {
 }
 MAX_CV_FOLDS = 5
 MAX_IDENTIFICATION_IMAGES = 12
+INFERENCE_RESOURCE_SAMPLE_LIMIT = 64
+INFERENCE_RESOURCE_REPEATS = 3
 
 
 class PretrainedInputError(ValueError):
@@ -491,7 +494,7 @@ def run_pretrained_benchmark(
                 check_cross_specimen_duplicates=backbone_id == first_backbone_id,
             )
             scores, artifact_parts = _evaluate(embeddings, labels, groups, group_labels, seed)
-            resources = monitor.result(torch, device)
+        resources = monitor.result(torch, device)
         model_results[backbone_id] = {
             "display_name": definition["display_name"],
             "pretrained_model": definition["timm_name"],
@@ -577,6 +580,222 @@ def run_pretrained_benchmark(
     }
     _atomic_json(experiments_dir / f"{experiment_id}.json", report)
     return report
+
+
+def _balanced_inference_samples(
+    samples: list[ManifestSample],
+    maximum: int,
+) -> list[ManifestSample]:
+    by_specimen: dict[str, list[ManifestSample]] = {}
+    for sample in samples:
+        by_specimen.setdefault(sample.specimen_id, []).append(sample)
+    for specimen_samples in by_specimen.values():
+        specimen_samples.sort(key=lambda sample: sample.relative_path)
+
+    selected: list[ManifestSample] = []
+    specimen_ids = sorted(by_specimen)
+    depth = 0
+    while len(selected) < maximum:
+        added = False
+        for specimen_id in specimen_ids:
+            specimen_samples = by_specimen[specimen_id]
+            if depth < len(specimen_samples):
+                selected.append(specimen_samples[depth])
+                added = True
+                if len(selected) == maximum:
+                    break
+        if not added:
+            break
+        depth += 1
+    return selected
+
+
+def run_inference_resource_benchmark(
+    manifest_path: Path,
+    image_root: Path,
+    experiments_dir: Path,
+    models_dir: Path,
+    results_dir: Path,
+    *,
+    max_pixels: int = 50_000_000,
+) -> dict[str, Any]:
+    registry = list_registered_models(models_dir)
+    active_model_id = registry["active_model_id"]
+    if active_model_id is None:
+        raise FileNotFoundError("Select a model from a completed benchmark first")
+    active_model = next(item for item in registry["items"] if item["model_id"] == active_model_id)
+    experiment_id = active_model["experiment_id"]
+    experiment_path = experiments_dir / f"{experiment_id}.json"
+    if not experiment_path.is_file():
+        raise FileNotFoundError("The active model's benchmark record is missing")
+    if not manifest_path.is_file():
+        raise PretrainedInputError(f"Manifest file does not exist: {manifest_path}")
+
+    manifest_sha256 = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    experiment = json.loads(experiment_path.read_text(encoding="utf-8"))
+    if manifest_sha256 != experiment["manifest_sha256"]:
+        raise PretrainedInputError(
+            "The reviewed manifest changed since this model benchmark. "
+            "Rerun the model comparison before measuring inference resources."
+        )
+    modality = active_model["modality"]
+    samples, _, _, _, _, _ = _load_manifest(manifest_path, image_root, modality)
+    selected_samples = _balanced_inference_samples(samples, INFERENCE_RESOURCE_SAMPLE_LIMIT)
+    if not selected_samples:
+        raise PretrainedInputError("No reviewed images are available for the inference measurement")
+    inputs = [(sample.relative_path, sample.path) for sample in selected_samples]
+    specimen_count = len({sample.specimen_id for sample in selected_samples})
+
+    torch, timm, create_transform, resolve_config = _load_runtime()
+    model_records = sorted(
+        (item for item in registry["items"] if item["experiment_id"] == experiment_id),
+        key=lambda item: item["backbone_id"],
+    )
+    measured_models: list[dict[str, Any]] = []
+    for model_record in model_records:
+        artifact = joblib.load(models_dir / f"{model_record['model_id']}.joblib")
+        encoder, transform, device = _new_encoder(
+            model_record["backbone_id"], torch, timm, create_transform, resolve_config,
+        )
+        batch_size = 4 if device.type == "cuda" else 2
+        warmup_embeddings, _ = _encode_images(
+            inputs[:min(batch_size, len(inputs))],
+            transform,
+            encoder,
+            device,
+            torch,
+            max_pixels,
+            batch_size,
+        )
+        artifact["estimator"].predict_proba(warmup_embeddings)
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
+
+        repetition_results: list[dict[str, Any]] = []
+        for _ in range(INFERENCE_RESOURCE_REPEATS):
+            if device.type == "cuda":
+                torch.cuda.reset_peak_memory_stats(device)
+            started = time.perf_counter()
+            with _ResourceMonitor() as monitor:
+                embeddings, _ = _encode_images(
+                    inputs,
+                    transform,
+                    encoder,
+                    device,
+                    torch,
+                    max_pixels,
+                    batch_size,
+                    monitor,
+                )
+                artifact["estimator"].predict_proba(embeddings)
+                if device.type == "cuda":
+                    torch.cuda.synchronize(device)
+            resources = monitor.result(torch, device)
+            repetition_results.append({
+                **resources,
+                "duration_seconds": round(time.perf_counter() - started, 3),
+                "gpu_energy_wh_per_image": (
+                    resources["gpu_energy_wh"] / len(inputs)
+                    if resources["gpu_energy_wh"] is not None else None
+                ),
+            })
+
+        durations = [item["duration_seconds"] for item in repetition_results]
+        milliseconds_per_image = [duration * 1000 / len(inputs) for duration in durations]
+        energy_per_image = [
+            item["gpu_energy_wh_per_image"]
+            for item in repetition_results
+            if item["gpu_energy_wh_per_image"] is not None
+        ]
+        process_memory = [
+            item["peak_process_memory_bytes"]
+            for item in repetition_results
+            if item["peak_process_memory_bytes"] is not None
+        ]
+        gpu_memory = [
+            item["peak_gpu_memory_bytes"]
+            for item in repetition_results
+            if item["peak_gpu_memory_bytes"] is not None
+        ]
+        measured_models.append({
+            "model_id": model_record["model_id"],
+            "backbone_id": model_record["backbone_id"],
+            "model_name": model_record["display_name"],
+            "specimen_macro_f1": model_record["metrics"]["specimen_level"]["macro_f1"],
+            "median_duration_seconds": float(np.median(durations)),
+            "median_ms_per_image": float(np.median(milliseconds_per_image)),
+            "ms_per_image_range": [
+                float(min(milliseconds_per_image)),
+                float(max(milliseconds_per_image)),
+            ],
+            "median_gpu_energy_wh_per_image": (
+                float(np.median(energy_per_image)) if energy_per_image else None
+            ),
+            "gpu_energy_wh_per_image_range": (
+                [float(min(energy_per_image)), float(max(energy_per_image))]
+                if energy_per_image else None
+            ),
+            "energy_measured_repeats": len(energy_per_image),
+            "peak_process_memory_bytes": max(process_memory) if process_memory else None,
+            "peak_gpu_memory_bytes": max(gpu_memory) if gpu_memory else None,
+            "gpu_energy_measurement": (
+                "NVML GPU device-power samples; shared-device reading, not process-isolated"
+                if energy_per_image else "unavailable"
+            ),
+            "gpu_energy_unavailable_reason": next(
+                (item["gpu_energy_unavailable_reason"] for item in repetition_results
+                 if item["gpu_energy_unavailable_reason"]),
+                None,
+            ),
+            "repetitions": repetition_results,
+        })
+        del encoder
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
+
+    result: dict[str, Any] = {
+        "run_id": uuid.uuid4().hex,
+        "experiment_id": experiment_id,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "manifest_sha256": manifest_sha256,
+        "sample_sha256": hashlib.sha256(
+            "\n".join(sample.relative_path for sample in selected_samples).encode("utf-8")
+        ).hexdigest(),
+        "modality": modality,
+        "sample_count": len(inputs),
+        "specimen_count": specimen_count,
+        "sample_policy": (
+            "At most 64 images selected round-robin across specimen IDs; "
+            "all backbones use the same paths."
+        ),
+        "warmup_batches": 1,
+        "repetitions": INFERENCE_RESOURCE_REPEATS,
+        "device": (
+            torch.cuda.get_device_name(torch.device("cuda"))
+            if torch.cuda.is_available() else "CPU"
+        ),
+        "models": measured_models,
+        "scientific_note": (
+            "Inference-only resource comparison after one warm-up batch. "
+            "Runtime includes local image decoding, preprocessing, feature extraction, and classifier scoring. "
+            "GPU energy is device-level NVML power, may include other processes, and is not CO2e."
+        ),
+    }
+    _atomic_json(results_dir / f"{result['run_id']}.json", result)
+    return result
+
+
+def latest_inference_resource_benchmark(results_dir: Path) -> dict[str, Any] | None:
+    if not results_dir.is_dir():
+        return None
+    reports = sorted(
+        results_dir.glob("*.json"),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    if not reports:
+        return None
+    return json.loads(reports[0].read_text(encoding="utf-8"))
 
 
 def list_registered_models(models_dir: Path) -> dict[str, Any]:
@@ -704,10 +923,8 @@ def predict_images(
                 temporary_preview_dir / f"{index}.jpg",
                 preview_storage / f"{prediction_id}-{index}.jpg",
             )
+        _atomic_json(prediction_dir / "history" / f"{prediction_id}.json", result)
         _atomic_json(prediction_dir / "latest.json", result)
-        for previous_preview in preview_storage.glob("*.jpg"):
-            if not previous_preview.name.startswith(f"{prediction_id}-"):
-                previous_preview.unlink()
     return result
 
 
@@ -716,6 +933,90 @@ def latest_prediction(prediction_dir: Path) -> dict[str, Any] | None:
     if not latest_path.is_file():
         return None
     return json.loads(latest_path.read_text(encoding="utf-8"))
+
+
+def _saved_predictions(prediction_dir: Path) -> list[dict[str, Any]]:
+    history_dir = prediction_dir / "history"
+    records = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in history_dir.glob("*.json")
+    ] if history_dir.is_dir() else []
+    latest = latest_prediction(prediction_dir)
+    if latest is not None and all(
+        item["prediction_id"] != latest["prediction_id"] for item in records
+    ):
+        records.append(latest)
+    return sorted(records, key=lambda item: item["generated_at"], reverse=True)
+
+
+def list_prediction_history(prediction_dir: Path) -> dict[str, Any]:
+    records = _saved_predictions(prediction_dir)
+    return {
+        "items": [
+            {
+                "prediction_id": item["prediction_id"],
+                "generated_at": item["generated_at"],
+                "backbone_name": item["backbone_name"],
+                "image_count": len(item["items"]),
+                "predicted_labels": sorted({
+                    image["predicted_label"] for image in item["items"]
+                }),
+            }
+            for item in records
+        ],
+        "total": len(records),
+    }
+
+
+def get_saved_prediction(prediction_dir: Path, prediction_id: str) -> dict[str, Any] | None:
+    if not re.fullmatch(r"[a-f0-9]{32}", prediction_id):
+        return None
+    path = prediction_dir / "history" / f"{prediction_id}.json"
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    latest = latest_prediction(prediction_dir)
+    if latest is not None and latest["prediction_id"] == prediction_id:
+        return latest
+    return None
+
+
+def prediction_history_csv(prediction_dir: Path) -> str:
+    output = io.StringIO(newline="")
+    columns = (
+        "prediction_id",
+        "generated_at",
+        "model_id",
+        "backbone_name",
+        "filename",
+        "sha256",
+        "width",
+        "height",
+        "format",
+        "predicted_label",
+        "confidence",
+        "class_probabilities",
+        "nearest_specimens",
+    )
+    writer = csv.DictWriter(output, fieldnames=columns)
+    writer.writeheader()
+    for prediction in _saved_predictions(prediction_dir):
+        for item in prediction["items"]:
+            writer.writerow({
+                "prediction_id": prediction["prediction_id"],
+                "generated_at": prediction["generated_at"],
+                "model_id": prediction["model_id"],
+                "backbone_name": prediction["backbone_name"],
+                "filename": item["filename"],
+                "sha256": item["sha256"],
+                "width": item["width"],
+                "height": item["height"],
+                "format": item["format"],
+                "predicted_label": item["predicted_label"],
+                "confidence": item["confidence"],
+                "class_probabilities": json.dumps(item["class_probabilities"], ensure_ascii=False),
+                "nearest_specimens": json.dumps(item["nearest_specimens"], ensure_ascii=False),
+            })
+    return "\ufeff" + output.getvalue()
 
 
 def list_benchmarks(experiments_dir: Path) -> dict[str, Any]:

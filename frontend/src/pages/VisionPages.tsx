@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Activity, Check, LoaderCircle, Play, Sparkles } from 'lucide-react'
+import { Activity, Check, Download, LoaderCircle, Play, Printer, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api } from '../services/api'
 import type {
   EnvironmentalSummary,
   IdentificationResult,
+  PredictionHistoryEntry,
   VisionBackboneId,
   VisionBenchmarkJob,
   VisionBenchmarkResult,
@@ -211,9 +212,12 @@ export function IdentificationPage() {
   const [models, setModels] = useState<VisionModels | null>(null)
   const [files, setFiles] = useState<File[]>([])
   const [result, setResult] = useState<IdentificationResult | null>(null)
+  const [history, setHistory] = useState<PredictionHistoryEntry[]>([])
+  const [historyLoading, setHistoryLoading] = useState(true)
   const [loading, setLoading] = useState(true)
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [historyError, setHistoryError] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -221,19 +225,49 @@ export function IdentificationPage() {
       .then(data => { if (active) setModels(data) })
       .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'Could not load available models') })
       .finally(() => { if (active) setLoading(false) })
+    api.predictionHistory()
+      .then(async data => {
+        if (!active) return
+        setHistory(data.items)
+        const latest = data.items[0]
+        if (latest) {
+          const savedResult = await api.savedPrediction(latest.prediction_id)
+          if (active) setResult(savedResult)
+        }
+      })
+      .catch(cause => {
+        if (active) setHistoryError(cause instanceof Error ? cause.message : 'Could not load saved identifications')
+      })
+      .finally(() => { if (active) setHistoryLoading(false) })
     return () => { active = false }
   }, [])
 
   async function identify() {
     setError(null)
-    setResult(null)
     setRunning(true)
     try {
-      setResult(await api.identify(files))
+      const prediction = await api.identify(files)
+      setResult(prediction)
+      try {
+        const savedHistory = await api.predictionHistory()
+        setHistory(savedHistory.items)
+        setHistoryError(null)
+      } catch (cause) {
+        setHistoryError(cause instanceof Error ? cause.message : 'Could not refresh saved identifications')
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'AI identification failed')
     } finally {
       setRunning(false)
+    }
+  }
+
+  async function openSavedPrediction(predictionId: string) {
+    setHistoryError(null)
+    try {
+      setResult(await api.savedPrediction(predictionId))
+    } catch (cause) {
+      setHistoryError(cause instanceof Error ? cause.message : 'Could not open saved identification')
     }
   }
 
@@ -246,20 +280,54 @@ export function IdentificationPage() {
       <label className="file-picker">Images
         <input type="file" accept="image/*" multiple onChange={event => {
           setFiles(Array.from(event.target.files ?? []).slice(0, 12))
-          setResult(null)
           setError(null)
         }} disabled={!activeModel || running} />
       </label>
-      <p className="muted-copy">{files.length} selected · maximum 12 images and 100 MiB combined per request (backend configurable). Original uploads are not retained; a reduced preview of the latest result is kept locally.</p>
+      <p className="muted-copy">{files.length} selected · maximum 12 images and 100 MiB combined per request (backend configurable). Results and reduced previews are saved locally; original uploads are never retained.</p>
       {error && <div className="inline-alert" role="alert">{error}</div>}
       <button className="button-primary" type="button" onClick={() => void identify()} disabled={!activeModel || !files.length || running}>
         {running ? <LoaderCircle className="spin" size={15} /> : <Activity size={15} />}
         {running ? 'Analyzing…' : 'Identify images'}
       </button>
     </section>
-    {result && <section className="panel vision-panel">
-      <div className="panel-title"><span>RESULTS · {result.backbone_name}</span><Link to="/explainability">Open explainability</Link></div>
-      <p className="science-note">A reduced local preview is retained for the latest prediction so you can review it below and in Explainability. The original upload is not stored.</p>
+    <section className="panel vision-panel">
+      <div className="panel-title">
+        <span>SAVED IDENTIFICATIONS · {history.length}</span>
+        {history.length > 0 && <a className="button-secondary" href={api.predictionHistoryCsvUrl()} download>
+          <Download size={13} /> Export history CSV
+        </a>}
+      </div>
+      <p className="muted-copy">Your results and reduced image previews stay on this computer under the project artifacts. You can reopen them here; original uploads are not stored.</p>
+      {historyError && <div className="inline-alert" role="alert">{historyError}</div>}
+      {historyLoading ? <p className="muted-copy">Loading saved identifications…</p> : history.length === 0
+        ? <p className="muted-copy">No saved identifications yet. Results will appear here after the first successful run.</p>
+        : <div className="prediction-history-list">{history.map(entry => <button
+          className={`prediction-history-item${result?.prediction_id === entry.prediction_id ? ' active' : ''}`}
+          key={entry.prediction_id}
+          type="button"
+          onClick={() => void openSavedPrediction(entry.prediction_id)}
+        >
+          <span><b>{new Date(entry.generated_at).toLocaleString()}</b><small>{entry.backbone_name} · {entry.image_count} image{entry.image_count === 1 ? '' : 's'}</small></span>
+          <span className="history-labels">{entry.predicted_labels.join(', ')}</span>
+        </button>)}</div>}
+    </section>
+    {result && <section className="panel vision-panel prediction-report" id="prediction-report">
+      <div className="print-report-header">
+        <span>NACREAI · IDENTIFICATION REPORT</span>
+        <h1>Image analysis</h1>
+        <p>{result.backbone_name} · {new Date(result.generated_at).toLocaleString()}</p>
+        <small>Report ID: {result.prediction_id}</small>
+      </div>
+      <div className="panel-title">
+        <span>RESULTS · {result.backbone_name}</span>
+        <div className="prediction-export-actions">
+          <button className="button-secondary print-action" type="button" onClick={() => window.print()}>
+            <Printer size={13} /> Export PDF
+          </button>
+          <Link to="/explainability">Open explainability</Link>
+        </div>
+      </div>
+      <p className="science-note">This saved report includes reduced local previews, model scores, and nearest-specimen comparisons. Original uploads are never stored.</p>
       <div className="classification-results">{result.items.map((item, index) => <article className="classification-card" key={`${item.sha256}-${item.filename}`}>
         <div className="prediction-result-layout">
           <PredictionPreview predictionId={result.prediction_id} imageIndex={index} filename={item.filename} className="prediction-preview" />
@@ -270,7 +338,7 @@ export function IdentificationPage() {
         </div>
         <details><summary>Nearest labeled specimens</summary><ul className="similarity-list">{item.nearest_specimens.map(specimen => <li key={`${specimen.specimen_id}-${specimen.image_path}`}><span><b>{specimen.label}</b> · {specimen.specimen_id}<small>{specimen.image_path}</small></span><span>{specimen.cosine_similarity.toFixed(3)}</span></li>)}</ul></details>
       </article>)}</div>
-      <p className="science-note">{result.scientific_note}</p>
+      <p className="science-note print-report-note">{result.scientific_note}</p>
     </section>}
   </div>
 }
@@ -470,10 +538,45 @@ function ResourceComparison({
   </section>
 }
 
+function formatEnergyPerImage(value: number | null): string {
+  if (value === null) return 'Not measured'
+  return value < 0.0001
+    ? `${value.toExponential(2)} Wh/image`
+    : `${value.toFixed(5)} Wh/image`
+}
+
+function InferenceValueBar({
+  modelName,
+  label,
+  value,
+  maximum,
+  display,
+}: {
+  modelName: string
+  label: string
+  value: number | null
+  maximum: number
+  display: string
+}) {
+  const width = value === null || maximum <= 0 ? 0 : Math.min(100, (value / maximum) * 100)
+  return <div className="resource-chart-row">
+    <div className="resource-chart-label"><span>{label}</span><strong>{display}</strong></div>
+    {value === null
+      ? <small className="resource-unavailable">Not measured</small>
+      : <div className="resource-track" role="meter" aria-label={`${modelName} ${label}`} aria-valuemin={0} aria-valuemax={maximum} aria-valuenow={value}>
+        <i style={{ width: `${width}%` }} />
+      </div>}
+  </div>
+}
+
 export function GreenAIPage() {
   const [summary, setSummary] = useState<EnvironmentalSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [inferenceJobId, setInferenceJobId] = useState('')
+  const [inferenceStatus, setInferenceStatus] = useState('')
+  const [startingInference, setStartingInference] = useState(false)
+
   useEffect(() => {
     let active = true
     api.environmentalSummary()
@@ -482,7 +585,58 @@ export function GreenAIPage() {
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [])
+
+  useEffect(() => {
+    if (!inferenceJobId) return
+    let active = true
+    const poll = async () => {
+      try {
+        const job = await api.inferenceResourceBenchmarkJob(inferenceJobId)
+        if (!active) return
+        setInferenceStatus(job.status)
+        if (job.status === 'completed') {
+          setInferenceJobId('')
+          const result = job.result
+          if (result) {
+            setSummary(current => current ? { ...current, latest_inference_benchmark: result } : current)
+          }
+        } else if (job.status === 'failed') {
+          setInferenceJobId('')
+          setError(job.error ?? 'Inference resource comparison failed')
+        }
+      } catch (cause) {
+        if (!active) return
+        setInferenceJobId('')
+        setError(cause instanceof Error ? cause.message : 'Could not read inference resource comparison status')
+      }
+    }
+    void poll()
+    const timer = window.setInterval(() => { void poll() }, 1500)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [inferenceJobId])
+
+  async function startInferenceComparison() {
+    setError(null)
+    setStartingInference(true)
+    try {
+      const job = await api.startInferenceResourceBenchmark()
+      setInferenceStatus(job.status)
+      setInferenceJobId(job.job_id)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not start inference resource comparison')
+    } finally {
+      setStartingInference(false)
+    }
+  }
+
   const runs = summary?.runs ?? []
+  const inference = summary?.latest_inference_benchmark ?? null
+  const inferenceModels = inference?.models ?? []
+  const maxInferenceLatency = maximumOf(inferenceModels.map(model => model.median_ms_per_image)) ?? 0
+  const maxInferenceEnergy = maximumOf(inferenceModels.map(model => model.median_gpu_energy_wh_per_image)) ?? 0
   const totalDuration = runs.reduce((total, run) => total + run.metrics.duration_seconds, 0)
   const measuredEnergy = runs
     .map(run => run.metrics.gpu_energy_wh)
@@ -493,7 +647,7 @@ export function GreenAIPage() {
   const peakProcessMemory = maximumOf(runs.map(run => run.metrics.peak_process_memory_bytes))
   const peakGpuMemory = maximumOf(runs.map(run => run.metrics.peak_gpu_memory_bytes))
   return <div className="page-stack">
-    <div className="page-intro"><div className="eyebrow">MEASURED RESOURCES</div><h1>Green AI</h1><p>Compare the measured runtime and memory footprint of each pretrained backbone. GPU energy is shown only when sampled successfully; missing environmental data is never estimated.</p></div>
+    <div className="page-intro"><div className="eyebrow">MEASURED RESOURCES</div><h1>Green AI</h1><p>Compare one-time benchmark resources separately from repeated inference cost per image. GPU energy is shown only when sampled successfully; missing environmental data is never estimated.</p></div>
     {loading && <section className="panel loading-state" role="status"><LoaderCircle className="spin" size={15} /> Loading resource measurements…</section>}
     {error && <div className="inline-alert" role="alert">{error}</div>}
     {summary && <section className="panel vision-panel">
@@ -547,11 +701,82 @@ export function GreenAIPage() {
           />
         </div>
         <div className="resource-method-grid">
-          <article><b>What is measured</b><p>Elapsed time and process RAM are sampled during model comparison. GPU memory is the peak PyTorch allocation. GPU energy integrates NVML device-power samples when available.</p></article>
+          <article><b>Benchmark measurement</b><p>Elapsed time and process RAM are sampled during model comparison. GPU memory is the peak PyTorch allocation. GPU energy integrates NVML device-power samples when available.</p></article>
           <article><b>What is not measured</b><p>CPU energy, whole-system electricity, carbon emissions, water use, and hardware manufacturing impact are not measured or estimated here.</p></article>
-          <article><b>How to compare</b><p>Bars are scaled to the largest value in each chart. Compare runs only when hardware, model workload, software, and measurement conditions are similar.</p></article>
+          <article><b>How to compare</b><p>Benchmark totals and inference-per-image values have different workloads and are not directly interchangeable. Compare like-for-like runs on the same hardware and software.</p></article>
         </div>
       </>}
+      <section className="inference-resource-section">
+        <div className="inference-section-heading">
+          <div><h2>Inference cost per image</h2><p>Repeated pass over the same reviewed images for every backbone in the active benchmark.</p></div>
+          <button
+            type="button"
+            className="button-primary"
+            onClick={() => void startInferenceComparison()}
+            disabled={!summary.active_model_id || startingInference || Boolean(inferenceJobId)}
+          >
+            {startingInference || inferenceJobId ? <LoaderCircle className="spin" size={14} /> : <Play size={14} />}
+            {startingInference || inferenceJobId ? `Measuring${inferenceStatus ? ` · ${inferenceStatus}` : '…'}` : 'Measure inference cost'}
+          </button>
+        </div>
+        {!summary.active_model_id && <div className="vision-empty">
+          <p>Select a model from a completed benchmark to enable a fair, same-experiment comparison.</p>
+          <Link className="button-primary" to="/benchmark">Open Model benchmark</Link>
+        </div>}
+        {inference && <>
+          <div className="inference-run-meta">
+            <span>{inference.sample_count} images · {inference.specimen_count} specimens · {inference.repetitions} measured passes · {inference.device} · experiment {inference.experiment_id.slice(0, 8)} · sample {inference.sample_sha256.slice(0, 12)}</span>
+            <span>{new Date(inference.generated_at).toLocaleString()}</span>
+          </div>
+          <p className="muted-copy">{inference.sample_policy} One warm-up batch per model; values below use the median of measured passes.</p>
+          <small className="resource-unavailable">Resource bars are scaled to the highest model value in this run (shorter means lower resource use); macro-F1 is scaled to 1 (higher is better).</small>
+          <div className="inference-model-grid">
+            {inferenceModels.map(model => {
+              const energyRange = model.gpu_energy_wh_per_image_range
+              return <article className="inference-model-card" key={model.model_id}>
+                <div className="inference-model-title">
+                  <h3>{model.model_name}</h3>
+                  {model.model_id === summary.active_model_id && <b className="active-model-tag">ACTIVE</b>}
+                </div>
+                <InferenceValueBar
+                  modelName={model.model_name}
+                  label="Specimen macro-F1 · benchmark quality"
+                  value={model.specimen_macro_f1}
+                  maximum={1}
+                  display={model.specimen_macro_f1.toFixed(3)}
+                />
+                <InferenceValueBar
+                  modelName={model.model_name}
+                  label="Median latency per image"
+                  value={model.median_ms_per_image}
+                  maximum={maxInferenceLatency}
+                  display={`${model.median_ms_per_image.toFixed(1)} ms/image · ${model.ms_per_image_range[0].toFixed(1)}–${model.ms_per_image_range[1].toFixed(1)} range`}
+                />
+                <InferenceValueBar
+                  modelName={model.model_name}
+                  label="Median GPU energy per image"
+                  value={model.median_gpu_energy_wh_per_image}
+                  maximum={maxInferenceEnergy}
+                  display={formatEnergyPerImage(model.median_gpu_energy_wh_per_image)}
+                />
+                <div className="inference-memory-stats">
+                  <span>Peak process RAM <b>{formatBytes(model.peak_process_memory_bytes)}</b></span>
+                  <span>Peak PyTorch GPU memory <b>{formatBytes(model.peak_gpu_memory_bytes)}</b></span>
+                </div>
+                {energyRange && <small className="resource-unavailable">
+                  GPU energy range across {model.energy_measured_repeats} passes: {formatEnergyPerImage(energyRange[0])} – {formatEnergyPerImage(energyRange[1])}
+                </small>}
+                {!energyRange && <small className="resource-unavailable">{model.gpu_energy_unavailable_reason ?? model.gpu_energy_measurement}</small>}
+              </article>
+            })}
+          </div>
+          <div className="resource-method-grid">
+            <article><b>Consistent workload</b><p>{inference.sample_policy} Preprocessing, feature extraction, and classifier scoring are included. One warm-up batch is excluded from reported timings.</p></article>
+            <article><b>Energy reading limits</b><p>Wh/image is derived from NVML GPU-board power across each measured pass. It is not isolated to this process and can include other GPU activity; CPU and whole-system energy are excluded.</p></article>
+            <article><b>Quality is separate</b><p>Macro-F1 is the specimen-level holdout score from the model benchmark. It is shown for context, not combined with time or energy into a “best” score.</p></article>
+          </div>
+        </>}
+      </section>
     </section>}
   </div>
 }
