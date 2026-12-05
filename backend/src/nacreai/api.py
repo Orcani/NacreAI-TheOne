@@ -3,22 +3,55 @@ import os
 import platform
 import re
 import uuid
+import warnings
 from datetime import datetime, timezone
+from io import BytesIO
 from pathlib import Path
-from typing import Annotated
+from threading import Lock
+from typing import Annotated, Literal
 
 import psutil
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from PIL import Image, ImageOps
+from starlette.concurrency import run_in_threadpool
 
 from .audit import run_audit
+from .baselines import run_grouped_baselines
 from .config import get_settings
 from .data.challenge_import import import_challenge_dataset
-from .imaging import ImageValidationError, decode_image, extract_features, image_metadata
+from .imaging import (
+    ImageValidationError,
+    SUPPORTED_FORMATS,
+    decode_image,
+    extract_features,
+    image_metadata,
+)
 from .jobs import job_manager
+from .pretrained import (
+    MAX_IDENTIFICATION_IMAGES,
+    PretrainedInputError,
+    VisionRuntimeError,
+    activate_registered_model,
+    latest_prediction,
+    list_benchmarks,
+    list_registered_models,
+    predict_images,
+    run_pretrained_benchmark,
+)
 
 settings = get_settings()
+_thumbnail_generation_lock = Lock()
+_experiment_submission_lock = Lock()
+_vision_submission_lock = Lock()
+_vision_operation_lock = Lock()
+_active_experiment_job_id: str | None = None
+_active_vision_job_id: str | None = None
+VISION_EXPERIMENTS_DIR = Path("artifacts/pretrained_experiments")
+VISION_MODELS_DIR = Path("artifacts/models")
+VISION_PREDICTIONS_DIR = Path("artifacts/predictions")
 app = FastAPI(title="NacreAI API", version="0.1.0", description="Local-first scientific image analysis API")
 app.add_middleware(
     CORSMiddleware,
@@ -27,6 +60,21 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+
+
+class BaselineRunRequest(BaseModel):
+    family: Literal["color", "texture", "frequency", "fusion", "micro_patch"] = "fusion"
+    modality: Literal["all", "micro", "macro"] = "micro"
+    confirm_reviewed_manifest: bool = False
+
+
+class PretrainedRunRequest(BaseModel):
+    modality: Literal["all", "micro", "macro"] = "micro"
+    backbones: list[Literal["dinov2_vit_b14", "convnext_tiny", "efficientnetv2_s"]] = Field(
+        default_factory=lambda: ["dinov2_vit_b14", "convnext_tiny", "efficientnetv2_s"],
+        min_length=1,
+    )
+    confirm_reviewed_manifest: bool = False
 
 
 @app.get("/api/health")
@@ -71,30 +119,31 @@ def challenge_import_status() -> dict[str, object]:
     report_path = settings.reports_dir / "nacre_import_report.json"
     if report_path.is_file():
         return json.loads(report_path.read_text(encoding="utf-8"))
-    workbook_available = settings.challenge_workbook_path.is_file()
+    annotations_available = settings.challenge_annotations_path.is_file()
     images_available = settings.challenge_images_path.is_dir()
     return {
         "status": "not_imported",
-        "workbook_available": workbook_available,
+        "annotations_available": annotations_available,
         "image_root_available": images_available,
         "message": (
-            "Place Dataset_nacre.xlsx and the extracted Images folder under "
-            "data/raw/challenge-2026, or configure NACREAI_CHALLENGE_WORKBOOK and "
-            "NACREAI_CHALLENGE_IMAGES."
+            "Expected student data: data/raw/DataChallenge_Nacre/dataset_etudiants/"
+            "dataset_nacre_train.csv and its micro/macro image folders. "
+            "The separate dataset_jury test set is not used for training. "
+            "Override paths with NACREAI_CHALLENGE_ANNOTATIONS and NACREAI_CHALLENGE_IMAGES."
         ),
     }
 
 
 @app.post("/api/dataset/challenge/import", status_code=202)
 def start_challenge_import() -> dict[str, object]:
-    if not settings.challenge_workbook_path.is_file():
-        raise HTTPException(status_code=404, detail="Challenge workbook not found at the configured path")
+    if not settings.challenge_annotations_path.is_file():
+        raise HTTPException(status_code=404, detail="Challenge annotation file not found at the configured path")
     if not settings.challenge_images_path.is_dir():
-        raise HTTPException(status_code=404, detail="Challenge Images directory not found at the configured path")
+        raise HTTPException(status_code=404, detail="Challenge student image directory not found at the configured path")
     job = job_manager.submit(
-        "challenge workbook import",
+        "challenge annotation import",
         lambda: import_challenge_dataset(
-            settings.challenge_workbook_path,
+            settings.challenge_annotations_path,
             settings.challenge_images_path,
             settings.data_dir / "manifests" / "nacre_manifest.csv",
             settings.reports_dir / "nacre_import_report.json",
@@ -171,7 +220,7 @@ def dataset_distribution() -> dict[str, object]:
 def start_audit() -> dict[str, object]:
     job = job_manager.submit(
         "dataset audit",
-        lambda: run_audit(settings.raw_dir, settings.reports_dir, settings.max_image_pixels),
+        lambda: run_audit(settings.audit_images_path, settings.reports_dir, settings.max_image_pixels),
     )
     return job_manager.get(job.job_id) or {}
 
@@ -204,7 +253,7 @@ def _resolve_dataset_image(image_id: str) -> Path:
         row = next((item for item in csv.DictReader(file) if item["image_id"] == image_id), None)
     if row is None:
         raise HTTPException(status_code=404, detail="Dataset image not found")
-    raw_root = settings.raw_dir.resolve()
+    raw_root = settings.audit_images_path.resolve()
     image_path = (raw_root / row["relative_path"]).resolve()
     if not image_path.is_relative_to(raw_root) or not image_path.is_file():
         raise HTTPException(status_code=404, detail="Dataset image is not available")
@@ -214,6 +263,60 @@ def _resolve_dataset_image(image_id: str) -> Path:
 @app.get("/api/dataset/images/{image_id}")
 def get_dataset_image(image_id: str) -> FileResponse:
     return FileResponse(_resolve_dataset_image(image_id))
+
+
+def _cached_dataset_preview(
+    image_id: str,
+    cache_directory: str,
+    max_size: tuple[int, int],
+) -> FileResponse:
+    image_path = _resolve_dataset_image(image_id)
+    preview_path = settings.reports_dir / cache_directory / f"{image_id}.jpg"
+    if not preview_path.is_file():
+        with _thumbnail_generation_lock:
+            if not preview_path.is_file():
+                try:
+                    with warnings.catch_warnings():
+                        warnings.filterwarnings(
+                            "ignore",
+                            message=r"Metadata Warning, tag 33723 had too many entries: \d+, expected 1",
+                            category=UserWarning,
+                            module=r"PIL\.TiffImagePlugin",
+                        )
+                        warnings.simplefilter("error", Image.DecompressionBombWarning)
+                        with Image.open(image_path) as image:
+                            if image.width * image.height > settings.max_image_pixels:
+                                raise HTTPException(
+                                    status_code=413,
+                                    detail="Dataset image exceeds the configured pixel limit",
+                                )
+                            if (image.format or "").upper() not in SUPPORTED_FORMATS:
+                                raise HTTPException(status_code=415, detail="Unsupported dataset image format")
+                            preview = ImageOps.exif_transpose(image)
+                            preview.thumbnail(max_size, Image.Resampling.LANCZOS)
+                            output = BytesIO()
+                            preview.convert("RGB").save(output, format="JPEG", quality=85)
+                    preview_path.parent.mkdir(parents=True, exist_ok=True)
+                    temporary_path = preview_path.with_suffix(".tmp")
+                    temporary_path.write_bytes(output.getvalue())
+                    temporary_path.replace(preview_path)
+                except (OSError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+                    raise HTTPException(status_code=422, detail="Dataset image cannot be decoded") from exc
+    return FileResponse(
+        preview_path,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=86400"},
+    )
+
+
+@app.get("/api/dataset/images/{image_id}/thumbnail")
+def get_dataset_image_thumbnail(image_id: str) -> FileResponse:
+    return _cached_dataset_preview(image_id, "thumbnails", (640, 480))
+
+
+@app.get("/api/dataset/images/{image_id}/preview")
+def get_dataset_image_preview(image_id: str) -> FileResponse:
+    return _cached_dataset_preview(image_id, "previews", (2048, 2048))
 
 
 @app.get("/api/dataset/images/{image_id}/features")
@@ -295,7 +398,7 @@ def uploaded_image_features(image_id: str) -> dict[str, object]:
 
 @app.get("/api/models")
 def models() -> dict[str, object]:
-    return {"items": [], "total": 0, "message": "No trained models are available."}
+    return list_registered_models(VISION_MODELS_DIR)
 
 
 @app.get("/api/experiments")
@@ -318,6 +421,65 @@ def experiments() -> dict[str, object]:
     return {"items": items, "total": len(items)}
 
 
+@app.post("/api/experiments/run", status_code=202)
+def start_experiment(request: BaselineRunRequest) -> dict[str, object]:
+    global _active_experiment_job_id
+
+    if not request.confirm_reviewed_manifest:
+        raise HTTPException(
+            status_code=400,
+            detail="Review the class manifest and confirm before starting a baseline.",
+        )
+    if request.family == "micro_patch" and request.modality != "micro":
+        raise HTTPException(
+            status_code=400,
+            detail="The micro_patch feature family requires the micro modality.",
+        )
+
+    manifest_path = settings.data_dir / "manifests" / "nacre_class_manifest_draft.csv"
+    image_root = settings.challenge_images_path
+    if not manifest_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="The class manifest draft is missing. Import annotations and prepare the draft first.",
+        )
+    if not image_root.is_dir():
+        raise HTTPException(status_code=404, detail="The configured student image directory does not exist.")
+    if "dataset_jury" in {part.casefold() for part in image_root.parts}:
+        raise HTTPException(status_code=400, detail="The jury split cannot be used for baseline experiments.")
+
+    with _experiment_submission_lock:
+        if _active_experiment_job_id:
+            active_job = job_manager.get(_active_experiment_job_id)
+            if active_job and active_job["status"] in {"queued", "running"}:
+                raise HTTPException(status_code=409, detail="A baseline experiment is already running.")
+            _active_experiment_job_id = None
+
+        job = job_manager.submit(
+            "baseline experiment",
+            lambda: run_grouped_baselines(
+                manifest_path,
+                image_root,
+                Path("artifacts/experiments"),
+                family=request.family,
+                modality=request.modality,
+                max_pixels=settings.max_image_pixels,
+            ),
+        )
+        _active_experiment_job_id = job.job_id
+    return job_manager.get(job.job_id) or {}
+
+
+@app.get("/api/experiments/jobs/{job_id}")
+def experiment_job(job_id: str) -> dict[str, object]:
+    if not re.fullmatch(r"[a-f0-9]{32}", job_id):
+        raise HTTPException(status_code=404, detail="Experiment job not found")
+    job = job_manager.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Experiment job not found")
+    return job
+
+
 @app.get("/api/experiments/{experiment_id}")
 def experiment(experiment_id: str) -> dict[str, object]:
     if not re.fullmatch(r"[a-f0-9]{32}", experiment_id):
@@ -328,12 +490,163 @@ def experiment(experiment_id: str) -> dict[str, object]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+@app.post("/api/vision/benchmark/run", status_code=202)
+def start_pretrained_benchmark(request: PretrainedRunRequest) -> dict[str, object]:
+    global _active_vision_job_id
+
+    if not request.confirm_reviewed_manifest:
+        raise HTTPException(
+            status_code=400,
+            detail="Review the class manifest and confirm before starting pretrained-model evaluation.",
+        )
+    if len(set(request.backbones)) != len(request.backbones):
+        raise HTTPException(status_code=400, detail="Choose each pretrained backbone only once.")
+    manifest_path = settings.data_dir / "manifests" / "nacre_class_manifest_draft.csv"
+    image_root = settings.challenge_images_path
+    if not manifest_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="The class manifest draft is missing. Import annotations and prepare the draft first.",
+        )
+    if not image_root.is_dir():
+        raise HTTPException(status_code=404, detail="The configured student image directory does not exist.")
+    if "dataset_jury" in {part.casefold() for part in image_root.parts}:
+        raise HTTPException(status_code=400, detail="The jury split cannot be used for model evaluation.")
+
+    with _vision_submission_lock:
+        if _active_vision_job_id:
+            active_job = job_manager.get(_active_vision_job_id)
+            if active_job and active_job["status"] in {"queued", "running"}:
+                raise HTTPException(status_code=409, detail="A pretrained-model benchmark is already running.")
+            _active_vision_job_id = None
+
+        def run_benchmark() -> dict[str, object]:
+            with _vision_operation_lock:
+                return run_pretrained_benchmark(
+                    manifest_path,
+                    image_root,
+                    VISION_EXPERIMENTS_DIR,
+                    VISION_MODELS_DIR,
+                    modality=request.modality,
+                    backbones=request.backbones,
+                    max_pixels=settings.max_image_pixels,
+                )
+
+        job = job_manager.submit(
+            "pretrained model benchmark",
+            run_benchmark,
+        )
+        _active_vision_job_id = job.job_id
+    return job_manager.get(job.job_id) or {}
+
+
+@app.get("/api/vision/benchmark/jobs/{job_id}")
+def pretrained_benchmark_job(job_id: str) -> dict[str, object]:
+    if not re.fullmatch(r"[a-f0-9]{32}", job_id):
+        raise HTTPException(status_code=404, detail="Pretrained benchmark job not found")
+    job = job_manager.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Pretrained benchmark job not found")
+    return job
+
+
+@app.get("/api/vision/benchmarks")
+def pretrained_benchmarks() -> dict[str, object]:
+    return list_benchmarks(VISION_EXPERIMENTS_DIR)
+
+
+@app.get("/api/vision/benchmarks/{experiment_id}")
+def pretrained_benchmark(experiment_id: str) -> dict[str, object]:
+    if not re.fullmatch(r"[a-f0-9]{32}", experiment_id):
+        raise HTTPException(status_code=400, detail="Invalid pretrained benchmark identifier")
+    path = VISION_EXPERIMENTS_DIR / f"{experiment_id}.json"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Pretrained benchmark not found")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@app.post("/api/vision/models/{model_id}/activate")
+def activate_vision_model(model_id: str) -> dict[str, object]:
+    try:
+        selected = activate_registered_model(VISION_MODELS_DIR, model_id)
+    except PretrainedInputError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"active_model_id": selected["model_id"], "model": selected}
+
+
+@app.post("/api/identification/predict")
+async def identify_images(files: Annotated[list[UploadFile], File()]) -> dict[str, object]:
+    if len(files) > MAX_IDENTIFICATION_IMAGES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Upload at most {MAX_IDENTIFICATION_IMAGES} images per request",
+        )
+    if not _vision_operation_lock.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="A pretrained benchmark is using the local vision device. Retry shortly.")
+    try:
+        images: list[tuple[str, bytes]] = []
+        total_bytes = 0
+        for file in files:
+            remaining_bytes = settings.identification_max_bytes - total_bytes
+            raw = await file.read(remaining_bytes + 1)
+            total_bytes += len(raw)
+            if total_bytes > settings.identification_max_bytes:
+                limit_mib = settings.identification_max_bytes / (1024 * 1024)
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"Combined image uploads exceed the {limit_mib:g} MiB identification limit",
+                )
+            images.append((Path(file.filename or "image").name, raw))
+        return await run_in_threadpool(
+            predict_images,
+            VISION_MODELS_DIR,
+            VISION_PREDICTIONS_DIR,
+            images,
+            settings.max_image_pixels,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except PretrainedInputError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except VisionRuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ImageValidationError as exc:
+        raise HTTPException(status_code=415, detail=str(exc)) from exc
+    finally:
+        _vision_operation_lock.release()
+
+
+@app.get("/api/explainability/latest")
+def latest_explainability() -> dict[str, object]:
+    result = latest_prediction(VISION_PREDICTIONS_DIR)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Run an AI identification first to view its similarity explanation")
+    return result
+
+
 @app.get("/api/environmental/summary")
 def environmental_summary() -> dict[str, object]:
+    registered = list_registered_models(VISION_MODELS_DIR)
+    measured = [
+        {
+            "experiment_id": item["experiment_id"],
+            "model_id": item["model_id"],
+            "model_name": item["display_name"],
+            "metrics": item["metrics"]["resources"],
+        }
+        for item in registered["items"]
+    ]
     return {
-        "measurements_available": False,
-        "message": "No energy measurements have been collected.",
-        "metrics": {},
+        "measurements_available": bool(measured),
+        "message": (
+            "Measurements cover benchmark runtime, process memory, GPU memory, and NVML GPU energy when available. "
+            "They do not include whole-system CPU energy."
+            if measured else "No pretrained-model resource measurements have been collected."
+        ),
+        "active_model_id": registered["active_model_id"],
+        "runs": measured,
     }
 
 

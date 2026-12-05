@@ -6,26 +6,46 @@ import { Dataset } from './Dataset'
 afterEach(() => vi.unstubAllGlobals())
 
 describe('dataset image catalog', () => {
-  it('starts the challenge workbook import when the configured files are available', async () => {
+  it('starts the challenge annotation import when the configured files are available', async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       const body = url.endsWith('/api/dataset/challenge/status')
-        ? { status: 'not_imported', workbook_available: true, image_root_available: true }
+        ? { status: 'not_imported', annotations_available: true, image_root_available: true }
         : url.includes('/api/dataset/images?')
           ? { items: [], total: 0, offset: 0, limit: 24 }
-          : { job_id: 'job-123', status: 'queued', stage: 'challenge workbook import' }
+          : { job_id: 'job-123', status: 'queued', stage: 'challenge annotation import' }
       return Promise.resolve(new Response(JSON.stringify(body), { status: init?.method === 'POST' ? 202 : 200 }))
     })
     vi.stubGlobal('fetch', fetchMock)
     render(<MemoryRouter><Dataset summary={null} onSummary={vi.fn()} /></MemoryRouter>)
 
-    const button = await screen.findByRole('button', { name: 'Import workbook' })
+    expect(await screen.findByText(/By default, the audit scans data\/raw\/DataChallenge_Nacre\/dataset_etudiants/)).toBeInTheDocument()
+    const button = await screen.findByRole('button', { name: 'Import annotations' })
     expect(button).toBeEnabled()
     fireEvent.click(button)
+    expect(await screen.findByRole('progressbar', { name: 'Annotation import' })).toBeInTheDocument()
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       'http://localhost:8000/api/dataset/challenge/import',
       { method: 'POST' },
     ))
+  })
+
+  it('shows progress while the dataset audit runs', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const body = url.endsWith('/api/dataset/challenge/status')
+        ? { status: 'not_imported', annotations_available: true, image_root_available: true }
+        : url.includes('/api/dataset/images?')
+          ? { items: [], total: 0, offset: 0, limit: 24 }
+          : { job_id: 'audit-123', status: 'queued', stage: 'dataset audit' }
+      return Promise.resolve(new Response(JSON.stringify(body), { status: init?.method === 'POST' ? 202 : 200 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<MemoryRouter><Dataset summary={null} onSummary={vi.fn()} /></MemoryRouter>)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Run local audit' }))
+
+    expect(await screen.findByRole('progressbar', { name: 'Dataset audit' })).toBeInTheDocument()
   })
 
   it('loads images from the API and exposes a direct laboratory action', async () => {
@@ -45,7 +65,7 @@ describe('dataset image catalog', () => {
       offset: 0,
       limit: 24,
     }), { status: 200 })))
-    render(
+    const { container } = render(
       <MemoryRouter>
         <Dataset
           summary={{ image_count: 1, specimen_count: 0, class_count: 0, annotations_status: 'not_configured' }}
@@ -59,6 +79,10 @@ describe('dataset image catalog', () => {
     expect(screen.getByRole('link', { name: 'Open specimen/photo.png in image laboratory' })).toHaveAttribute(
       'href',
       '/laboratory?image=aaaaaaaaaaaaaaaa',
+    )
+    expect(container.querySelector('.image-thumb img')).toHaveAttribute(
+      'src',
+      'http://localhost:8000/api/dataset/images/aaaaaaaaaaaaaaaa/thumbnail',
     )
   })
 

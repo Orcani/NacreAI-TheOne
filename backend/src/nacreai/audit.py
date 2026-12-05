@@ -1,6 +1,7 @@
 import csv
 import hashlib
 import json
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -121,8 +122,16 @@ def run_audit(raw_dir: Path, reports_dir: Path, max_pixels: int) -> dict[str, ob
             continue
         relative = path.relative_to(raw_dir).as_posix()
         try:
-            decoded = decode_image(path, max_pixels=max_pixels)
-            metadata = _metadata(path)
+            with warnings.catch_warnings():
+                # IPTC/NAA tag 33723 is not used by the audit; Pillow keeps its first value.
+                warnings.filterwarnings(
+                    "ignore",
+                    message=r"Metadata Warning, tag 33723 had too many entries: \d+, expected 1",
+                    category=UserWarning,
+                    module=r"PIL\.TiffImagePlugin",
+                )
+                decoded = decode_image(path, max_pixels=max_pixels)
+                metadata = _metadata(path)
             quality = _quality_metrics(decoded.rgb)
             duplicate_of = seen_hashes.get(decoded.sha256)
             seen_hashes.setdefault(decoded.sha256, relative)

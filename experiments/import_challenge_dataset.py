@@ -3,15 +3,28 @@ import json
 from pathlib import Path
 
 from nacreai.data.challenge_import import import_challenge_dataset
-from nacreai.data.excel_loader import WorkbookImportError
+from nacreai.data.excel_loader import AnnotationImportError
+from nacreai.config import get_settings
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Import challenge workbook metadata and conservatively match local images.",
+        description="Import challenge CSV/XLSX annotations and conservatively match local images.",
     )
-    parser.add_argument("--workbook", type=Path, required=True, help="Organizer-provided .xlsx workbook")
-    parser.add_argument("--images", type=Path, required=True, help="Root of the extracted Images directory")
+    parser.add_argument(
+        "--annotations",
+        "--workbook",
+        dest="annotations",
+        type=Path,
+        default=get_settings().challenge_annotations_path,
+        help="Organizer-provided UTF-8 CSV or .xlsx annotations file",
+    )
+    parser.add_argument(
+        "--images",
+        type=Path,
+        default=get_settings().challenge_images_path,
+        help="Root directory containing the micro/ and macro/ image folders",
+    )
     parser.add_argument(
         "--manifest",
         type=Path,
@@ -28,13 +41,13 @@ def main() -> None:
     args = parser.parse_args()
     try:
         result = import_challenge_dataset(
-            args.workbook,
+            args.annotations,
             args.images,
             args.manifest,
             args.report,
             sheet_name=args.sheet,
         )
-    except WorkbookImportError as exc:
+    except AnnotationImportError as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2, ensure_ascii=False))
 

@@ -9,7 +9,7 @@ from typing import Any
 
 from PIL import Image, UnidentifiedImageError
 
-from .excel_loader import AnnotationRow, WorkbookImportError, load_workbook_annotations
+from .excel_loader import AnnotationImportError, AnnotationRow, load_annotations
 from .modality_detector import detect_modality
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".bmp"}
@@ -186,7 +186,7 @@ def _metadata_fields(row: AnnotationRow, relative_path: str = "") -> dict[str, A
 
 def _discover_images(image_root: Path) -> list[Path]:
     if not image_root.is_dir():
-        raise WorkbookImportError(f"Image directory does not exist: {image_root}")
+        raise AnnotationImportError(f"Image directory does not exist: {image_root}")
     return sorted(
         (
             path for path in image_root.rglob("*")
@@ -218,14 +218,14 @@ def _group_statuses(rows: list[AnnotationRow]) -> dict[str, str]:
 
 
 def import_challenge_dataset(
-    workbook_path: Path,
+    annotations_path: Path,
     image_root: Path,
     manifest_path: Path,
     report_path: Path,
     *,
     sheet_name: str | None = None,
 ) -> dict[str, Any]:
-    workbook = load_workbook_annotations(workbook_path, sheet_name=sheet_name)
+    annotations = load_annotations(annotations_path, sheet_name=sheet_name)
     images = _discover_images(image_root)
     relative_paths = [path.relative_to(image_root).as_posix() for path in images]
 
@@ -245,7 +245,7 @@ def import_challenge_dataset(
     row_candidates: list[list[int]] = []
     row_methods: list[str] = []
     row_statuses: list[str] = []
-    for row in workbook.rows:
+    for row in annotations.rows:
         candidates: list[int] = []
         method = ""
         values = row.normalized_values
@@ -299,13 +299,13 @@ def import_challenge_dataset(
         elif candidates and row_methods[row_index] == "exact_path":
             row_statuses[row_index] = "matched_exact"
 
-    group_statuses = _group_statuses(workbook.rows)
+    group_statuses = _group_statuses(annotations.rows)
     image_details = [_image_metadata(path) for path in images]
     manifest_rows: list[dict[str, Any]] = []
     uniquely_matched_images: set[int] = set()
     group_conflicts: set[str] = set()
 
-    for row_index, row in enumerate(workbook.rows):
+    for row_index, row in enumerate(annotations.rows):
         result = _empty_manifest_row()
         candidate_paths = row_candidates[row_index]
         matched_relative_path = (
@@ -356,7 +356,7 @@ def import_challenge_dataset(
             "modality_source": modality["source"],
             "matching_status": status,
             "match_method": "image_inventory",
-            "match_candidates": "|".join(workbook.rows[index].row_id for index in claims),
+            "match_candidates": "|".join(annotations.rows[index].row_id for index in claims),
             **image_details[image_index],
         })
         manifest_rows.append(result)
@@ -365,9 +365,9 @@ def import_challenge_dataset(
     duplicate_hashes = Counter(str(detail["sha256"]) for detail in image_details if detail["sha256"])
     report = {
         "status": "completed",
-        **workbook.report,
+        **annotations.report,
         "image_root": str(image_root),
-        "workbook_available": True,
+        "annotations_available": True,
         "image_root_available": True,
         "image_count": len(images),
         "manifest_row_count": len(manifest_rows),
@@ -379,9 +379,10 @@ def import_challenge_dataset(
         "metadata_missing_image_count": sum(
             not image_claims.get(index) for index in range(len(images))
         ),
+        "image_read_error_count": sum(bool(detail["image_read_error"]) for detail in image_details),
         "group_id_missing_row_count": sum(
             not row.normalized_values.get("lot") or not row.normalized_values.get("individu")
-            for row in workbook.rows
+            for row in annotations.rows
         ),
         "group_taxonomy_conflicts": sorted(group_conflicts),
         "duplicate_content_groups": sorted(
@@ -389,10 +390,11 @@ def import_challenge_dataset(
         ),
         "manifest_path": str(manifest_path),
         "notes": [
-            "Source workbook and images are read-only; only generated manifest and report files are written.",
+            "Source annotations and images are read-only; only generated manifest and report files are written.",
             "Inconnu-like taxonomy values are preserved in source_metadata_json and blanked in canonical taxon fields.",
             "Ambiguous image associations are not automatically assigned.",
             "Group IDs use lot + individu; taxonomy conflicts invalidate the affected group IDs.",
+            "The importer only processes the explicitly supplied annotation file and image root; keep jury/test data separate.",
         ],
     }
     manifest_path.parent.mkdir(parents=True, exist_ok=True)

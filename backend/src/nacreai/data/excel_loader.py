@@ -1,3 +1,4 @@
+import csv
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -8,8 +9,11 @@ from typing import Any
 from openpyxl import load_workbook
 
 
-class WorkbookImportError(ValueError):
-    """Raised when an organizer workbook cannot be interpreted safely."""
+class AnnotationImportError(ValueError):
+    """Raised when organizer annotations cannot be interpreted safely."""
+
+
+WorkbookImportError = AnnotationImportError
 
 
 KNOWN_COLUMNS = {
@@ -45,6 +49,70 @@ class AnnotationRow:
 class WorkbookAnnotations:
     rows: list[AnnotationRow]
     report: dict[str, Any]
+
+
+def _load_csv_annotations(annotation_path: Path) -> WorkbookAnnotations:
+    with annotation_path.open("r", encoding="utf-8-sig", newline="") as file:
+        reader = csv.reader(file)
+        original_headers = next(reader, None)
+        if not original_headers:
+            raise WorkbookImportError("Annotation CSV is empty")
+        canonical_headers = [
+            normalize_header(value, index + 1)
+            for index, value in enumerate(original_headers)
+        ]
+        if len(canonical_headers) != len(set(canonical_headers)):
+            duplicates = sorted({name for name in canonical_headers if canonical_headers.count(name) > 1})
+            raise WorkbookImportError(
+                f"Annotation CSV has duplicate normalized column names: {', '.join(duplicates)}"
+            )
+        if "nom_image" not in canonical_headers or not {
+            "dossier", "sous_dossier", "lot", "individu",
+        }.intersection(canonical_headers):
+            raise WorkbookImportError(
+                "Annotation CSV must include nom_image and an identifying column such as "
+                "dossier, sous_dossier, lot, or individu"
+            )
+
+        rows: list[AnnotationRow] = []
+        for source_row, values in enumerate(reader, start=2):
+            if not any(value.strip() for value in values):
+                continue
+            padded_values = values[:len(canonical_headers)]
+            padded_values.extend([""] * (len(canonical_headers) - len(padded_values)))
+            original = {
+                str(original_headers[index] or f"unnamed_{index + 1}").strip(): value
+                for index, value in enumerate(padded_values)
+            }
+            normalized = {
+                canonical_headers[index]: normalize_value(value)
+                for index, value in enumerate(padded_values)
+            }
+            rows.append(AnnotationRow(
+                row_id=f"CSV:{source_row}",
+                sheet_name="CSV",
+                source_row=source_row,
+                original_values=original,
+                normalized_values=normalized,
+            ))
+
+    if not rows:
+        raise WorkbookImportError("Annotation CSV contains no data rows")
+    return WorkbookAnnotations(
+        rows=rows,
+        report={
+            "annotation_file": annotation_path.name,
+            "source_type": "csv",
+            "source_tables": [annotation_path.name],
+            "annotation_row_count": len(rows),
+            "unexpected_columns": sorted(set(canonical_headers) - KNOWN_COLUMNS),
+            "missing_image_name_rows": sum(not row.normalized_values.get("nom_image") for row in rows),
+            "missing_lot_or_individual_rows": sum(
+                not row.normalized_values.get("lot") or not row.normalized_values.get("individu")
+                for row in rows
+            ),
+        },
+    )
 
 
 def normalize_header(value: Any, position: int) -> str:
@@ -115,7 +183,16 @@ def load_workbook_annotations(
     sheet_name: str | None = None,
 ) -> WorkbookAnnotations:
     if not workbook_path.is_file():
-        raise WorkbookImportError(f"Workbook does not exist: {workbook_path}")
+        raise WorkbookImportError(f"Annotation file does not exist: {workbook_path}")
+    if workbook_path.suffix.casefold() == ".csv":
+        if sheet_name:
+            raise WorkbookImportError("A worksheet cannot be selected from a CSV annotation file")
+        try:
+            return _load_csv_annotations(workbook_path)
+        except UnicodeDecodeError as exc:
+            raise WorkbookImportError(f"Could not decode annotation CSV as UTF-8: {exc}") from exc
+    if workbook_path.suffix.casefold() != ".xlsx":
+        raise WorkbookImportError("Annotation file must be a UTF-8 CSV or an .xlsx workbook")
 
     try:
         workbook = load_workbook(workbook_path, read_only=True, data_only=True)
@@ -198,6 +275,8 @@ def load_workbook_annotations(
 
     report = {
         "workbook": workbook_path.name,
+        "annotation_file": workbook_path.name,
+        "source_type": "xlsx",
         "worksheets": sheet_reports,
         "selected_sheets": selected_sheets,
         "annotation_row_count": len(rows),
@@ -209,3 +288,11 @@ def load_workbook_annotations(
         ),
     }
     return WorkbookAnnotations(rows=rows, report=report)
+
+
+def load_annotations(
+    annotation_path: Path,
+    *,
+    sheet_name: str | None = None,
+) -> WorkbookAnnotations:
+    return load_workbook_annotations(annotation_path, sheet_name=sheet_name)

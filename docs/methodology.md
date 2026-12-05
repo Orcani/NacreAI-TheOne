@@ -2,7 +2,7 @@
 
 ## Scope
 
-Before receiving and auditing the authorized challenge dataset, the system supports only descriptive image analysis. RGB/HSV/CIELAB summaries, quantized GLCM, uniform LBP and 2D FFT descriptors characterize the decoded photograph; they do not measure nacre nanostructure or establish biological origin.
+The authorized challenge package is now present locally, but its images and annotations are still undergoing import and audit. RGB/HSV/CIELAB summaries, quantized GLCM, uniform LBP and 2D FFT descriptors characterize the decoded photograph; they do not measure nacre nanostructure or establish biological origin.
 
 ## Current image pipeline
 
@@ -20,7 +20,7 @@ Exact duplicates are identified by SHA-256 of the source file bytes. Near-duplic
 
 ## Planned supervised study
 
-The challenge workbook importer reads recognized annotation worksheets, preserves original cell values in a JSON column, and creates a reviewed-manifest starting point with source-row provenance, taxonomy, acquisition fields, and modality evidence. Matching prioritizes paths and uses unique filename fallback only when that association is unambiguous. Conflicting or multiple image claims remain unresolved. The importer is not proof that the workbook schema or folder conventions are fully understood: inspect its report, workbook rows, and matches against the real challenge package before accepting them.
+The challenge annotation importer reads UTF-8 CSV files and `.xlsx` workbooks, preserves original cell values in a JSON column, and creates a manifest with source-row provenance, taxonomy, acquisition fields, and modality evidence. It defaults to `dataset_etudiants/dataset_nacre_train.csv` and the matching student image tree; it does not include `dataset_jury`. The real student import matched all 1,394 rows exactly, with no missing or ambiguous paths; five matched TIFFs were unreadable. This confirms path associations, not whether image content is scientifically valid. Matching prioritizes paths and uses filename fallback only when the association is unambiguous. Conflicting or multiple image claims remain unresolved. Inspect the report and compare representative rows with the source CSV and images before accepting the matches.
 
 After annotation schema review, define a CSV manifest with `image_path,specimen_id,label` linking each image to an organizer-provided specimen identifier and available taxonomy. An optional `modality` column supports `--modality micro` or `--modality macro`; excluded/unknown modality counts are recorded. The `micro_patch` feature family requires `--modality micro`: it samples up to 16 deterministic 512×512 patches distributed over each image and concatenates the mean and standard deviation of their fusion descriptors. This preserves local spatial detail better than whole-image resizing, but is an exploratory summary, not a validated microstructure measurement. Macro runs can be filtered with `--modality macro`, but currently use the generic whole-image descriptor and do not explicitly model exposure or illumination angle.
 

@@ -13,26 +13,18 @@ import numpy as np
 import sklearn
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import (
-    accuracy_score,
-    balanced_accuracy_score,
-    classification_report,
-    f1_score,
-    precision_score,
-    recall_score,
-)
-from sklearn.model_selection import GroupKFold, GroupShuffleSplit
+from sklearn.model_selection import GroupShuffleSplit
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 from sklearn.linear_model import LogisticRegression
 
+from .evaluation import (
+    aggregate_specimen_predictions,
+    calculate_metrics,
+    grouped_cross_validation_splits,
+)
 from .imaging import ImageValidationError, decode_image, extract_features
-
-try:
-    from sklearn.model_selection import StratifiedGroupKFold
-except ImportError:  # pragma: no cover - used only with older scikit-learn
-    StratifiedGroupKFold = None
 
 FEATURE_FAMILIES = {"color", "texture", "frequency", "fusion", "micro_patch"}
 MODALITIES = {"all", "micro", "macro"}
@@ -199,37 +191,6 @@ def _estimators(seed: int) -> dict[str, Any]:
     }
 
 
-def _metrics(actual: list[str], predicted: list[str], labels: list[str]) -> dict[str, Any]:
-    return {
-        "accuracy": float(accuracy_score(actual, predicted)),
-        "balanced_accuracy": float(balanced_accuracy_score(actual, predicted)),
-        "macro_precision": float(precision_score(actual, predicted, labels=labels, average="macro", zero_division=0)),
-        "macro_recall": float(recall_score(actual, predicted, labels=labels, average="macro", zero_division=0)),
-        "macro_f1": float(f1_score(actual, predicted, labels=labels, average="macro", zero_division=0)),
-        "weighted_f1": float(f1_score(actual, predicted, labels=labels, average="weighted", zero_division=0)),
-        "per_class": classification_report(
-            actual, predicted, labels=labels, output_dict=True, zero_division=0,
-        ),
-    }
-
-
-def _aggregate_specimens(
-    actual: list[str], predicted: list[str], groups: list[str],
-) -> tuple[list[str], list[str]]:
-    group_actual: dict[str, str] = {}
-    group_predictions: dict[str, Counter[str]] = defaultdict(Counter)
-    for label, prediction, group in zip(actual, predicted, groups, strict=True):
-        group_actual[group] = label
-        group_predictions[group][prediction] += 1
-    specimen_ids = sorted(group_actual)
-    specimen_actual = [group_actual[group] for group in specimen_ids]
-    specimen_predicted = [
-        sorted(group_predictions[group].items(), key=lambda item: (-item[1], item[0]))[0][0]
-        for group in specimen_ids
-    ]
-    return specimen_actual, specimen_predicted
-
-
 def _cross_validate(
     vectors: np.ndarray,
     labels: np.ndarray,
@@ -257,21 +218,14 @@ def _cross_validate(
             "per_class_specimen_counts": dict(sorted(group_counts.items())),
         }, {}
 
-    if StratifiedGroupKFold is None:
-        splitter = GroupKFold(n_splits=folds)
-        method = "GroupKFold"
-    else:
-        splitter = StratifiedGroupKFold(n_splits=folds, shuffle=True, random_state=seed)
-        method = "StratifiedGroupKFold"
+    method, splits = grouped_cross_validation_splits(groups, group_labels, folds, seed)
 
     fold_details: list[dict[str, Any]] = []
     predictions: dict[str, np.ndarray] = {
         name: np.empty(len(labels), dtype=object) for name in _estimators(seed)
     }
     assigned = np.zeros(len(labels), dtype=np.int8)
-    for fold_number, (train_indices, validation_indices) in enumerate(
-        splitter.split(vectors, labels, groups), start=1,
-    ):
+    for fold_number, (train_indices, validation_indices) in enumerate(splits, start=1):
         train_groups = set(groups[train_indices])
         validation_groups = set(groups[validation_indices])
         if train_groups & validation_groups:
@@ -304,12 +258,12 @@ def _cross_validate(
     cv_results: dict[str, dict[str, Any]] = {}
     for name, predicted in predictions.items():
         image_predictions = predicted.tolist()
-        specimen_actual, specimen_predictions = _aggregate_specimens(
+        specimen_actual, specimen_predictions = aggregate_specimen_predictions(
             labels.tolist(), image_predictions, groups.tolist(),
         )
         cv_results[name] = {
-            "image_level": _metrics(labels.tolist(), image_predictions, class_labels),
-            "specimen_level": _metrics(specimen_actual, specimen_predictions, class_labels),
+            "image_level": calculate_metrics(labels.tolist(), image_predictions, class_labels),
+            "specimen_level": calculate_metrics(specimen_actual, specimen_predictions, class_labels),
         }
     return {
         "status": "complete",
@@ -332,7 +286,7 @@ def run_grouped_baselines(
     modality: str = "all",
     test_size: float = 0.25,
     seed: int = 42,
-    max_pixels: int = 40_000_000,
+    max_pixels: int = 50_000_000,
     cv_folds: int = 5,
 ) -> dict[str, Any]:
     if family not in FEATURE_FAMILIES:
@@ -401,13 +355,13 @@ def run_grouped_baselines(
         image_predictions = estimator.predict(vectors[test_indices]).tolist()
         elapsed = round(time.perf_counter() - model_started, 6)
         image_actual = labels[test_indices].tolist()
-        specimen_actual, specimen_predictions = _aggregate_specimens(
+        specimen_actual, specimen_predictions = aggregate_specimen_predictions(
             image_actual, image_predictions, groups[test_indices].tolist(),
         )
         results[name] = {
             "elapsed_seconds": elapsed,
-            "image_level": _metrics(image_actual, image_predictions, class_labels),
-            "specimen_level": _metrics(specimen_actual, specimen_predictions, class_labels),
+            "image_level": calculate_metrics(image_actual, image_predictions, class_labels),
+            "specimen_level": calculate_metrics(specimen_actual, specimen_predictions, class_labels),
         }
         if cv_summary["status"] == "complete":
             results[name]["cross_validation"] = cv_results[name]

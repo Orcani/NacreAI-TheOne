@@ -22,6 +22,8 @@ artifacts/metrics/
 artifacts/figures/
 artifacts/reports/
 artifacts/experiments/
+artifacts/pretrained_experiments/
+artifacts/predictions/
 *.joblib
 *.pkl
 *.pt

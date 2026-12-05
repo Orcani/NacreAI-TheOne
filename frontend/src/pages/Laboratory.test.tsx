@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Laboratory } from './Laboratory'
@@ -9,6 +9,24 @@ afterEach(() => {
 })
 
 describe('image laboratory controls', () => {
+  it('uses a browser-compatible preview for an audited TIFF image', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ detail: 'Preview test response' }),
+      { status: 422 },
+    )))
+    const imageId = 'a'.repeat(16)
+    const { container } = render(
+      <MemoryRouter initialEntries={[`/laboratory?image=${imageId}`]}>
+        <Laboratory />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => expect(container.querySelector('.image-canvas img')).toHaveAttribute(
+      'src',
+      `http://localhost:8000/api/dataset/images/${imageId}/preview`,
+    ))
+  })
+
   it('supports local image selection, zoom, and side-by-side comparison mode', () => {
     vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:test-image'), revokeObjectURL: vi.fn() })
     render(<MemoryRouter><Laboratory /></MemoryRouter>)

@@ -7,5 +7,5 @@
 5. Present only measured compute and energy results with methodology.
 6. End with uncertainty, dataset limits, and next validation steps.
 
-At present, the software/API and descriptive image-analysis flow can be demonstrated with authorized local images. The importer is covered by synthetic tests, but the organizer's workbook and images have not been validated here. No biological result is available.
+At present, the software/API and descriptive image-analysis flow can be demonstrated with authorized local images. The student CSV import matched all 1,394 annotation paths exactly; five matched TIFFs were flagged as unreadable. Review of the full image audit and biological validation remain pending. Keep the jury split out of development and tuning. No biological result is available.
 
