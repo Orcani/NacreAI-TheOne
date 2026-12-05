@@ -37,7 +37,7 @@ EXAMPLES = {
         "similar": _sim([("lot03_ind2", "bivalve", "0,12"), ("lot07_ind2", "bivalve", "0,15"),
                          ("lot05_ind1", "bivalve", "0,19"), ("lot11_ind3", "bivalve", "0,23"),
                          ("lot13_ind1", "gasteropode", "0,31")]),
-        "energy": "0,8 Wh · 0,04 gCO₂e",
+        "energy": "0,02 Wh · 0,001 gCO₂e",
     },
     "gasteropode": {
         "individu": "lot13_ind1",
@@ -54,7 +54,7 @@ EXAMPLES = {
         "similar": _sim([("lot13_ind2", "gasteropode", "0,10"), ("lot14_ind2", "gasteropode", "0,17"),
                          ("lot18_ind1", "gasteropode", "0,21"), ("lot16_ind1", "gasteropode", "0,26"),
                          ("lot07_ind2", "bivalve", "0,34")]),
-        "energy": "0,8 Wh · 0,04 gCO₂e",
+        "energy": "0,02 Wh · 0,001 gCO₂e",
     },
     "indetermine": {
         "individu": "lot09_ind2",
@@ -71,7 +71,7 @@ EXAMPLES = {
         "similar": _sim([("lot09_ind1", "bivalve", "0,22"), ("lot14_ind2", "gasteropode", "0,24"),
                          ("lot05_ind1", "bivalve", "0,27"), ("lot18_ind1", "gasteropode", "0,28"),
                          ("lot11_ind3", "bivalve", "0,30")]),
-        "energy": "0,8 Wh · 0,04 gCO₂e",
+        "energy": "0,02 Wh · 0,001 gCO₂e",
     },
 }
 
@@ -84,7 +84,7 @@ def _cloud(rng, cx, cy, n, sx, sy):
 def dataset_summary():
     rng = random.Random(7)
     return {
-        "images": 1394, "micro": 982, "macro": 413,
+        "images": 1395, "micro": 982, "macro": 413,  # total = micro + macro
         "individus": 48, "bivalves": 27, "gasteropodes": 21,
         "known_by_level": [
             {"level": "Classe", "known_pct": 100}, {"level": "Ordre", "known_pct": 92},
@@ -140,21 +140,23 @@ def metrics():
 
 
 def energy():
+    # Ordres de grandeur plausibles sur un portable (CPU ≈ 30 W, France ≈ 41 gCO2e/kWh selon CodeCarbon) :
+    # une prédiction ≈ 2 s, l'extraction des 1 394 images ≈ 15 min, l'entraînement < 1 min.
     return {
         "steps": [
-            {"name": "Extraction des caractéristiques", "wh": "42 Wh",
-             "detail": "Toutes les images · 2,1 gCO₂e", "when": "Une seule fois, puis réutilisée"},
+            {"name": "Extraction des caractéristiques", "wh": "8 Wh",
+             "detail": "Toutes les images · 0,4 gCO₂e", "when": "Une seule fois, puis réutilisée"},
             {"name": "Entraînement", "wh": "0,3 Wh",
-             "detail": "Validation par individu comprise · 0,02 gCO₂e",
+             "detail": "Validation par individu comprise · 0,015 gCO₂e",
              "when": "À chaque nouvelle version du modèle"},
-            {"name": "Une prédiction", "wh": "0,8 Wh", "detail": "Micro + macro · 0,04 gCO₂e",
+            {"name": "Une prédiction", "wh": "0,02 Wh", "detail": "Micro + macro · 0,001 gCO₂e",
              "when": "À chaque échantillon analysé"},
         ],
         "parts": [
-            {"name": "DINOv2 ViT-S/14", "what": "micro, modèle figé", "wh": "0,52 Wh", "pct": 65},
-            {"name": "Texture", "what": "micro : Fourier, Gabor, LBP, GLCM", "wh": "0,06 Wh", "pct": 8},
-            {"name": "Courbe couleur CIELAB", "what": "macro, 10 angles", "wh": "0,04 Wh", "pct": 5},
-            {"name": "Modèle optique", "what": "macro : estimation de l’épaisseur", "wh": "0,14 Wh", "pct": 17},
-            {"name": "Classifieurs et fusion", "what": "régression logistique", "wh": "0,04 Wh", "pct": 5},
+            {"name": "DINOv2 ViT-S/14", "what": "micro, modèle figé", "wh": "13 mWh", "pct": 65},
+            {"name": "Texture", "what": "micro : Fourier, Gabor, LBP, GLCM", "wh": "1,6 mWh", "pct": 8},
+            {"name": "Courbe couleur CIELAB", "what": "macro, 10 angles", "wh": "1 mWh", "pct": 5},
+            {"name": "Modèle optique", "what": "macro : estimation de l’épaisseur", "wh": "3,4 mWh", "pct": 17},
+            {"name": "Classifieurs et fusion", "what": "régression logistique", "wh": "1 mWh", "pct": 5},
         ],
     }

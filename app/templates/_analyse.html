@@ -18,6 +18,11 @@
   </ul>
   <p class="muted">Fichier abîmé, trop lourd, ou format non pris en charge. Retire-le et relance.</p>
 </section>
+{% elif state == "erreur" %}
+<section class="card" role="alert">
+  <h2>L'analyse n'a pas abouti</h2>
+  <p class="muted">Le modèle n'a pas pu traiter ces images ou a renvoyé une réponse incomplète. Réessaie avec d'autres images ; le détail technique est dans les journaux du serveur (<code>make logs</code>).</p>
+</section>
 {% elif state == "sans_modele" %}
 {{ ui.empty("Aucun modèle n'est encore prêt", "Disponible une fois les modèles entraînés et validés.", "/donnees", "Voir l'état des données") }}
 {% endif %}

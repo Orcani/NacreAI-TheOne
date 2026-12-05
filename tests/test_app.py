@@ -5,12 +5,15 @@ Lancer :  docker compose run --rm pipeline python -m pytest -q
 
 import importlib
 import io
+import json
+import sys
+import types
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-PAGES = ["/", "/identifier", "/pourquoi", "/donnees", "/performances", "/sobriete", "/methode"]
+PAGES = ["/", "/identifier", "/pourquoi", "/donnees", "/performances", "/sobriete", "/methode", "/equipe"]
 
 
 def make_client(monkeypatch, tmp_path, demo):
@@ -38,6 +41,7 @@ def test_pages_repondent(monkeypatch, tmp_path, demo, path):
     r = client.get(path)
     assert r.status_code == 200
     assert "Effets nacrés" in r.text          # bouton présent partout
+    assert '<a class="navlink" href="/"' in r.text  # lien Accueil explicite, pas seulement le logo
     assert ("valeurs affichées sont fictives" in r.text) == demo
 
 
@@ -83,3 +87,177 @@ def test_depot_demo_htmx_redirige(monkeypatch, tmp_path):
 def test_sante(monkeypatch, tmp_path):
     client = make_client(monkeypatch, tmp_path, demo=False)
     assert client.get("/sante").json()["statut"] == "ok"
+
+
+# --- Branchement du modèle : un faux src.predict remplace celui de l'équipe IA ---
+
+COMPLET = {
+    "verdict": "gasteropode", "confidence": 0.734 * 100, "individu": "lot13_ind1", "level": 1,
+    "micro": {"label": "gasteropode", "p": 80}, "macro": {"label": "bivalve", "p": 55},
+    "curve": [47, 51, 50, 50, 44, 41, 33, 29, 22, 21], "texture": "Colonnes de tablettes",
+    "thickness_nm": 470, "coherence": {"pitch_um": 1.1, "predicted_deg": 30, "observed_deg": 31, "ok": True},
+    "similar": [{"id": "lot13_ind2", "cls": "gasteropode", "d": "0,10"}],
+}
+
+
+def with_model(monkeypatch, tmp_path, predict):
+    """App hors démo, avec un modèle prêt et un faux src.predict."""
+    (tmp_path / "model.joblib").write_bytes(b"")
+    monkeypatch.setitem(sys.modules, "src.predict", types.SimpleNamespace(predict=predict))
+    return make_client(monkeypatch, tmp_path, demo=False)
+
+
+def deposer(client, **sources):
+    files = [(name, (f"{name}{i}.png", png_bytes(), "image/png"))
+             for name, n in sources.items() for i in range(n)]
+    return client.post("/identifier", files=files, headers={"HX-Request": "true"})
+
+
+def test_vraie_prediction_parcours_complet(monkeypatch, tmp_path):
+    recu = {}
+
+    def predict(micro, macro):
+        recu.update(micro=micro, macro=macro)
+        return COMPLET
+
+    client = with_model(monkeypatch, tmp_path, predict)
+    url = deposer(client, micro=2, macro=1).headers["HX-Redirect"]
+    assert url.startswith("/resultat?id=")
+    # Le modèle reçoit les octets des images, rangés par source.
+    assert len(recu["micro"]) == 2 and len(recu["macro"]) == 1
+    assert recu["micro"][0] == png_bytes()
+
+    page = client.get(url).text
+    assert "Gastéropode" in page and "73 %" in page
+    assert "Avis divergents" in page                   # micro et macro en désaccord
+    assert "valeurs affichées sont fictives" not in page
+    assert "Bivalves (moyenne)" not in page            # pas de courbe de référence inventée
+    # Image déposée : « Votre échantillon », jamais l'individu renvoyé par le modèle.
+    assert "Votre échantillon" in page and "individu lot13_ind1" not in page
+    assert "Images micro : 2" in page and "Images macro : 1" in page
+    rid = url.split("id=")[1]
+    pourquoi = client.get(f"/pourquoi?id={rid}").text
+    assert "Colonnes de tablettes" in pourquoi and "Cohérent" in pourquoi
+
+
+def test_prediction_minimale(monkeypatch, tmp_path):
+    """Seuls verdict et confiance : les pages s'affichent sans les blocs absents."""
+    client = with_model(monkeypatch, tmp_path, lambda micro, macro: {"verdict": "bivalve", "confidence": 91})
+    url = deposer(client, micro=1).headers["HX-Redirect"]
+    page = client.get(url)
+    assert page.status_code == 200
+    assert "91 %" in page.text and "Une seule source (micro)" in page.text
+    assert "Avis de chaque analyse" not in page.text and "Niveau taxonomique" not in page.text
+    pourquoi = client.get(url.replace("/resultat", "/pourquoi"))
+    assert pourquoi.status_code == 200 and "Pas de détail" in pourquoi.text
+
+
+@pytest.mark.parametrize("predict", [
+    lambda micro, macro: 1 / 0,                                    # le modèle plante
+    lambda micro, macro: {"verdict": "poisson", "confidence": 90},  # classe inconnue
+    lambda micro, macro: {"verdict": "bivalve", "confidence": 140},  # hors 0-100
+    lambda micro, macro: {"verdict": "bivalve"},                   # confiance absente
+])
+def test_prediction_invalide(monkeypatch, tmp_path, predict):
+    client = with_model(monkeypatch, tmp_path, predict)
+    r = deposer(client, micro=1)
+    assert r.status_code == 200 and "L'analyse n'a pas abouti" in r.text
+
+
+def test_modele_sans_src_predict(monkeypatch, tmp_path):
+    client = with_model(monkeypatch, tmp_path, None)
+    monkeypatch.setitem(sys.modules, "src.predict", None)  # import impossible
+    assert "L'analyse n'a pas abouti" in deposer(client, micro=1).text
+
+
+def test_exemple_demo_affiche_individu(monkeypatch, tmp_path):
+    client = make_client(monkeypatch, tmp_path, demo=True)
+    page = client.get("/resultat?exemple=indetermine").text
+    assert "Exemple préchargé · individu lot09_ind2" in page
+    assert "analyse en laboratoire est recommandée" in page
+    assert 'class="ring faint"' in page                # contour atténué quand l'outil s'abstient
+
+
+def test_resultat_inconnu_redirige(monkeypatch, tmp_path):
+    client = make_client(monkeypatch, tmp_path, demo=False)
+    assert client.get("/resultat?id=nexistepas", follow_redirects=False).status_code == 303
+
+
+def test_performances_partielles(monkeypatch, tmp_path):
+    """Matrice vide, champs manquants : la page s'affiche quand même."""
+    (tmp_path / "metrics.json").write_text(json.dumps({
+        "summary": [{"name": "Micro seule", "accuracy": 80}],
+        "matrices": [{"name": "Micro", "cells": [[0, 0], [0, 0]]}, {"name": "Abîmée", "cells": [[1]]}],
+    }), encoding="utf-8")
+    client = make_client(monkeypatch, tmp_path, demo=False)
+    r = client.get("/performances")
+    assert r.status_code == 200 and "Micro seule" in r.text and "abstention" not in r.text
+
+
+# --- Corrections P1 de l'audit Antigravity ---
+
+def test_score_de_branche_hors_bornes_ignore(monkeypatch, tmp_path):
+    """Un avis micro à 150 % ou non numérique est écarté, le reste s'affiche."""
+    raw = {"verdict": "bivalve", "confidence": 80,
+           "micro": {"label": "bivalve", "p": 150}, "macro": {"label": "bivalve", "p": "81.6"}}
+    client = with_model(monkeypatch, tmp_path, lambda micro, macro: raw)
+    page = client.get(deposer(client, micro=1, macro=1).headers["HX-Redirect"]).text
+    assert "150 %" not in page and "Bivalve · 82 %" in page
+
+
+@pytest.mark.parametrize("summary", [
+    {"images": 10},                                            # presque vide
+    {"images": "?", "umap": {"bivalve": [[0.1, 0.2]]}},         # umap partiel, total non numérique
+    {"known_by_level": [{"level": "Classe"}], "umap": "abîmé"},  # champs mal formés
+])
+def test_donnees_resume_partiel(monkeypatch, tmp_path, summary):
+    (tmp_path / "dataset_summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    client = make_client(monkeypatch, tmp_path, demo=False)
+    r = client.get("/donnees")
+    assert r.status_code == 200 and "Données" in r.text
+
+
+def test_donnees_barre_inconnu(monkeypatch, tmp_path):
+    summary = {"known_by_level": [{"level": "Ordre", "known_pct": 92}]}
+    (tmp_path / "dataset_summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    page = make_client(monkeypatch, tmp_path, demo=False).get("/donnees").text
+    assert "width: 8%" in page and "Ordre : 8 % inconnu" in page   # barre = part d'Inconnu
+
+
+def test_accueil_sans_donnees_pas_de_total(monkeypatch, tmp_path):
+    page = make_client(monkeypatch, tmp_path, demo=False).get("/").text
+    assert "1 394" not in page and "Annoncé : 982 micro et 413 macro" in page
+
+
+def test_identifier_affiche_les_limites(monkeypatch, tmp_path):
+    page = make_client(monkeypatch, tmp_path, demo=True).get("/identifier").text
+    assert "Au plus 30 images par source, 40 Mo par image" in page
+
+
+# --- Supervision (option A) ---
+
+def test_supervision_compte_les_vraies_predictions(monkeypatch, tmp_path):
+    reponses = iter([
+        {"verdict": "bivalve", "confidence": 90, "energy_wh": 0.02},
+        {"verdict": "indetermine", "confidence": 40, "energy_wh": 0.04},
+        "réponse cassée",
+    ])
+    client = with_model(monkeypatch, tmp_path, lambda micro, macro: next(reponses))
+    for _ in range(3):
+        deposer(client, micro=1)
+    s = client.get("/supervision.json").json()
+    assert s["predictions"] == 3 and s["reussies"] == 2 and s["echecs"] == 1
+    assert s["verdicts"] == {"bivalve": 1, "indetermine": 1}
+    assert s["taux_abstention"] == 50
+    assert abs(s["energie_moyenne_wh"] - 0.03) < 1e-9 and s["energie_mesures"] == 2
+    assert s["duree_mediane_s"] is not None and s["modele"] is True and s["modele_date"]
+    page = client.get("/sobriete").text
+    assert "Supervision en direct" in page and "dont 1 échec" in page and "Modèle du" in page
+
+
+def test_supervision_ignore_la_demo(monkeypatch, tmp_path):
+    client = make_client(monkeypatch, tmp_path, demo=True)
+    client.post("/identifier", files={"micro": ("a.png", png_bytes(), "image/png")})
+    assert client.get("/supervision.json").json()["predictions"] == 0
+    page = client.get("/sobriete").text
+    assert "Aucune prédiction réelle" in page and "Modèle pas encore installé" in page

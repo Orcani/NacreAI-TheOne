@@ -12,15 +12,17 @@
     <label class="dropzone zone">
       <span style="font-weight: 600">Images micro</span>
       <span class="small muted">×200, ×500, ×1500 · TIFF, PNG ou JPEG</span>
-      <input type="file" name="micro" accept="image/*,.tif,.tiff" multiple>
+      <input type="file" name="micro" accept="image/*,.tif,.tiff" multiple data-file-list="liste-micro">
+      <span id="liste-micro" class="small" aria-live="polite"></span>
     </label>
     <label class="dropzone zone">
       <span style="font-weight: 600">Images macro</span>
       <span class="small muted">10 angles d'éclairage, de 0° à 90°</span>
-      <input type="file" name="macro" accept="image/*,.tif,.tiff" multiple>
+      <input type="file" name="macro" accept="image/*,.tif,.tiff" multiple data-file-list="liste-macro">
+      <span id="liste-macro" class="small" aria-live="polite"></span>
     </label>
   </div>
-  <p class="small muted">Une seule source suffit ; les deux sont plus fiables.</p>
+  <p class="small muted">Une seule source suffit ; les deux sont plus fiables. Au plus {{ max_files }} images par source, {{ max_mb }} Mo par image.</p>
   <div class="row">
     <button class="btn primary" type="submit">Lancer l'identification</button>
     <span class="small muted">Analyse locale : les images ne quittent pas cette machine.</span>

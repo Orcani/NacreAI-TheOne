@@ -15,10 +15,17 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 OUTPUTS_DIR = Path(os.environ.get("NACRE_OUTPUTS", "outputs"))
+
+try:  # le conteneur est en UTC : on affiche l'heure de Paris si la base des fuseaux est là
+    PARIS: ZoneInfo | None = ZoneInfo("Europe/Paris")
+except ZoneInfoNotFoundError:
+    PARIS = None
 
 
 def _read_json(name: str) -> dict[str, Any] | None:
@@ -46,3 +53,9 @@ def energy() -> dict[str, Any] | None:
 
 def model_ready() -> bool:
     return (OUTPUTS_DIR / "model.joblib").is_file()
+
+
+def model_date() -> datetime | None:
+    """Date du fichier modèle : sert de numéro de version lisible."""
+    path = OUTPUTS_DIR / "model.joblib"
+    return datetime.fromtimestamp(path.stat().st_mtime, PARIS) if path.is_file() else None

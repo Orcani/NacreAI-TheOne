@@ -17,11 +17,11 @@ APP_URL ?= http://127.0.0.1:8000
 export APP_UID := $(shell id -u)
 export APP_GID := $(shell id -g)
 
-PAGES := / /identifier /pourquoi /donnees /performances /sobriete /methode \
-         /resultat?exemple=bivalve /static/css/nacre.css /static/vendor/htmx.min.js
+PAGES := / /identifier /pourquoi /donnees /performances /sobriete /methode /equipe \
+         /resultat?exemple=bivalve /supervision.json /static/css/nacre.css /static/vendor/htmx.min.js
 
 .PHONY: all clean fclean re help build up down logs ps lab lint format test smoke nonroot \
-        check licences audit scan hooks
+        check licences audit scan hooks energie-essai
 
 # --- Cycle complet ---------------------------------------------------------------
 
@@ -89,6 +89,9 @@ nonroot: ## Vérifier que l'app ne tourne pas en root
 check: all ## Alias de all (ce que fait la CI)
 
 # --- Licences et sécurité --------------------------------------------------------
+
+energie-essai: ## Essai de la mesure CodeCarbon sur un calcul factice (n'écrit pas dans outputs/)
+	docker compose run --rm -T pipeline python -m src.energy --essai
 
 licences: ## Inventaire des licences de toutes les dépendances installées
 	$(RUN) pip-licenses --order=license --format=markdown

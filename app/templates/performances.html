@@ -12,21 +12,27 @@
 {{ ui.empty("Pas encore de résultats", "Cette page se remplit quand la validation a écrit outputs/metrics.json.", "/methode", "Voir la méthode") }}
 {% else %}
 
+{# Chaque partie s'affiche si metrics.json la contient. #}
+{% if m.summary %}
 <section class="card zone">
   <h2>Exactitude par individu</h2>
   {% for row in m.summary %}
   <div class="stack" style="gap: 6px">
-    <div class="row between"><span style="font-weight: {{ 700 if row.best else 500 }}">{{ row.name }}</span><span>{{ row.accuracy }} % <span class="small muted">· abstention {{ row.abstention }} %</span></span></div>
+    <div class="row between"><span style="font-weight: {{ 700 if row.best else 500 }}">{{ row.name }}</span><span>{{ row.accuracy }} %{% if row.abstention is defined and row.abstention is not none %} <span class="small muted">· abstention {{ row.abstention }} %</span>{% endif %}</span></div>
     <div class="bar"><span class="{{ 'fill-acc' if row.best }}" style="width: {{ row.accuracy }}%"></span></div>
   </div>
   {% endfor %}
 </section>
+{% endif %}
 
+{# Matrices 2 × 2 (bivalve, gastéropode) ; une matrice d'une autre forme est ignorée. #}
+{% set mats = m.matrices|default([], true)|selectattr("cells")|list %}
+{% if mats %}
 <section class="card zone">
   <h2>Matrices de confusion {{ ui.info("Lignes : vraie classe. Colonnes : classe prédite. La diagonale compte les bonnes réponses.") }}</h2>
   <div class="grid3">
-    {% for mat in m.matrices %}
-    {% set mx = [mat.cells[0][0], mat.cells[0][1], mat.cells[1][0], mat.cells[1][1]]|max %}
+    {% for mat in mats if mat.cells|length == 2 and mat.cells[0]|length == 2 and mat.cells[1]|length == 2 %}
+    {% set mx = (mat.cells[0] + mat.cells[1])|max or 1 %}{# or 1 : pas de division par zéro #}
     <div class="stack">
       <p style="font-weight: 600">{{ mat.name }}</p>
       <table style="text-align: center">
@@ -34,7 +40,8 @@
         <tbody>
           {% for label, cells in [("■ vrai", mat.cells[0]), ("▲ vrai", mat.cells[1])] %}
           <tr><th scope="row">{{ label }}</th>
-            {% for v in cells %}<td style="background: color-mix(in srgb, var(--acc) {{ (12 + 78 * v / mx)|round|int }}%, transparent)">{{ v }}</td>{% endfor %}
+            {# Au-delà de 55 % de menthe, le fond devient clair : texte sombre. Chiffres en gros et gras (seuil de contraste 3:1). #}
+            {% for v in cells %}{% set k = (12 + 78 * v / mx)|round|int %}<td style="background: color-mix(in srgb, var(--acc) {{ k }}%, transparent); font-size: 19px; font-weight: 700{% if k >= 55 %}; color: var(--on-acc){% endif %}">{{ v }}</td>{% endfor %}
           </tr>
           {% endfor %}
         </tbody>
@@ -43,7 +50,9 @@
     {% endfor %}
   </div>
 </section>
+{% endif %}
 
+{% if m.panels %}
 <div class="grid3">
   {% for p in m.panels %}
   <section class="card tight zone">
@@ -58,5 +67,6 @@
   </section>
   {% endfor %}
 </div>
+{% endif %}
 {% endif %}
 {% endblock %}

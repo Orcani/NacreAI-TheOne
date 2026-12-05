@@ -10,9 +10,11 @@
 
 <section class="card zone">
   <h2>Énergie par étape</h2>
+  {% if e and e.methode %}<p class="small muted">{{ e.methode }}</p>{% endif %}
   <div class="grid3">
     {% for name, when in [("Extraction des caractéristiques", "Une seule fois, puis réutilisée"), ("Entraînement", "À chaque nouvelle version du modèle"), ("Une prédiction", "À chaque échantillon analysé")] %}
-    {% set step = e.steps[loop.index0] if e else None %}
+    {# Ordre fixe (src/energy.py) ; une étape pas encore mesurée vaut null. #}
+    {% set step = e.steps[loop.index0] if e and e.steps is sequence and e.steps|length > loop.index0 else None %}
     <div class="card tight">
       <p class="muted">{{ name }}</p>
       <p class="display" style="font-size: 30px{% if not step %}; color: var(--tx2){% endif %}">{{ step.wh if step else "—" }}</p>
@@ -23,12 +25,56 @@
   </div>
 </section>
 
+{# Supervision : compteurs réels de cette instance (app/monitoring.py), jamais fictifs, même en démo. #}
+{% macro sec(x) %}{{ ("%.1f"|format(x))|replace(".", ",") }} s{% endmacro %}
+<section class="card zone" aria-labelledby="sup-t">
+  <div class="row between">
+    <h2 id="sup-t">Supervision en direct {{ ui.info("Compteurs de cette instance de l'application, depuis son dernier démarrage. Les exemples de démonstration ne sont pas comptés. Aucune image n'est gardée.") }}</h2>
+    <span class="pill{% if model_date %} ok{% endif %}">{% if model_date %}✓ Modèle du {{ model_date.strftime("%d/%m à %H:%M") }}{% else %}Modèle pas encore installé{% endif %}</span>
+  </div>
+  {% if sup.predictions %}
+  <div class="grid4">
+    <div class="card tight kpi">
+      <p class="muted">Prédictions</p>
+      <p class="value">{{ sup.predictions }}</p>
+      <p class="small muted">{% if sup.echecs %}dont {{ sup.echecs }} échec{{ "s" if sup.echecs > 1 }}{% else %}aucun échec{% endif %}</p>
+    </div>
+    <div class="card tight kpi">
+      <p class="muted">Temps de réponse</p>
+      <p class="value">{{ sec(sup.duree_mediane_s) }}</p>
+      <p class="small muted">médiane · 95 % en moins de {{ sec(sup.duree_p95_s) }}</p>
+    </div>
+    <div class="card tight kpi">
+      <p class="muted">Abstention</p>
+      <p class="value">{{ sup.taux_abstention ~ " %" if sup.taux_abstention is not none else "—" }}</p>
+      <p class="small muted">réponses « Indéterminé »</p>
+    </div>
+    <div class="card tight kpi">
+      <p class="muted">Énergie par prédiction</p>
+      <p class="value">{{ ("%.3f"|format(sup.energie_moyenne_wh))|replace(".", ",") ~ " Wh" if sup.energie_moyenne_wh is not none else "—" }}</p>
+      <p class="small muted">{% if sup.energie_mesures %}moyenne de {{ sup.energie_mesures }} mesure{{ "s" if sup.energie_mesures > 1 }} CodeCarbon{% else %}Pas encore mesurée par le modèle{% endif %}</p>
+    </div>
+  </div>
+  {% if sup.verdicts %}
+  <div class="row">
+    <span class="small muted">Verdicts</span>
+    {% for k in ["bivalve", "gasteropode", "indetermine"] if sup.verdicts.get(k) %}
+    <span class="pill">{{ ui.cls_tag(k) }} · {{ sup.verdicts[k] }}</span>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% else %}
+  <p class="muted">Aucune prédiction réelle pour l'instant.{% if demo %} Les exemples de démonstration ne sont pas comptés.{% endif %}</p>
+  {% endif %}
+  <p class="small muted">Application lancée il y a {{ sup.depuis }} · compteurs en mémoire, remis à zéro au redémarrage · <a href="/supervision.json">données brutes (JSON)</a></p>
+</section>
+
 <section class="card zone">
   <div class="row between">
     <h2>Où part l'énergie d'une prédiction</h2>
     <a class="small" href="/methode">Choix des modèles</a>
   </div>
-  {% if e %}
+  {% if e and e.parts %}
   {% set colors = ["#BFD8F2", "#7FD1C0", "#D4C8F0", "#F6D8C2", "#9AA9AE"] %}
   <div class="bar" style="height: 18px; display: flex" aria-hidden="true">
     {% for p in e.parts %}<span style="width: {{ p.pct }}%; border-radius: 0; background: {{ colors[loop.index0 % 5] }}"></span>{% endfor %}
