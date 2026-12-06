@@ -10,6 +10,9 @@ const EmptyPage = lazy(() => import('./pages/EmptyPages').then(module => ({ defa
 const Experiments = lazy(() => import('./pages/Experiments').then(module => ({ default: module.Experiments })))
 const Laboratory = lazy(() => import('./pages/Laboratory').then(module => ({ default: module.Laboratory })))
 const Overview = lazy(() => import('./pages/Overview').then(module => ({ default: module.Overview })))
+const IdentificationPage = lazy(() => import('./pages/VisionPages').then(module => ({ default: module.IdentificationPage })))
+const ExplainabilityPage = lazy(() => import('./pages/VisionPages').then(module => ({ default: module.ExplainabilityPage })))
+const GreenAIPage = lazy(() => import('./pages/VisionPages').then(module => ({ default: module.GreenAIPage })))
 
 export default function App() {
   const [backend, setBackend] = useState<'online' | 'offline' | 'checking'>('checking')
@@ -30,10 +33,10 @@ export default function App() {
       <Route path="/" element={<Overview summary={summary} error={backend === 'offline' ? error : null} />} />
       <Route path="/dataset" element={<Dataset summary={summary} onSummary={updateSummary} />} />
       <Route path="/laboratory" element={<Laboratory />} />
-      <Route path="/identification" element={<EmptyPage page="identification" />} />
+      <Route path="/identification" element={<IdentificationPage />} />
       <Route path="/benchmark" element={<Experiments benchmark />} />
-      <Route path="/explainability" element={<EmptyPage page="explainability" />} />
-      <Route path="/green-ai" element={<EmptyPage page="green-ai" />} />
+      <Route path="/explainability" element={<ExplainabilityPage />} />
+      <Route path="/green-ai" element={<GreenAIPage />} />
       <Route path="/experiments" element={<Experiments />} />
       <Route path="/settings" element={<EmptyPage page="settings" />} />
     </Routes>

@@ -138,7 +138,7 @@ export function Laboratory() {
     if (!datasetImageId) return
     let active = true
     setFile(null)
-    setPreview(api.datasetImageUrl(datasetImageId))
+    setPreview(api.datasetImagePreviewUrl(datasetImageId))
     setResult(null)
     setError(null)
     setBusy(true)

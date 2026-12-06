@@ -1,31 +1,106 @@
 import { useEffect, useState } from 'react'
-import { FlaskConical, LoaderCircle } from 'lucide-react'
+import { FlaskConical, LoaderCircle, Play } from 'lucide-react'
 import { api } from '../services/api'
-import type { ExperimentResult, ExperimentSummary } from '../types'
+import { PretrainedBenchmarkPanel } from './VisionPages'
+import type { BaselineFeatureFamily, ExperimentJob, ExperimentModality, ExperimentResult, ExperimentSummary } from '../types'
+
+const RUN_JOB_STORAGE_KEY = 'nacreai:baseline-job'
 
 export function Experiments({ benchmark = false }: { benchmark?: boolean }) {
   const [items, setItems] = useState<ExperimentSummary[]>([])
   const [selected, setSelected] = useState<ExperimentResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [featureFamily, setFeatureFamily] = useState<BaselineFeatureFamily>('fusion')
+  const [modality, setModality] = useState<ExperimentModality>('micro')
+  const [manifestReviewed, setManifestReviewed] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [runJobId, setRunJobId] = useState(() => window.sessionStorage.getItem(RUN_JOB_STORAGE_KEY) ?? '')
+  const [runStatus, setRunStatus] = useState('')
+  const [runStage, setRunStage] = useState('')
+  const [runElapsed, setRunElapsed] = useState(0)
+  const [runError, setRunError] = useState<string | null>(null)
+  const [runNotice, setRunNotice] = useState<string | null>(null)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [preferredExperimentId, setPreferredExperimentId] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
+    setLoading(true)
     api.experiments()
       .then(async ({ items: records }) => {
         if (!active) return
         setItems(records)
-        if (records[0]) {
-          const result = await api.experiment(records[0].experiment_id)
+        const preferred = records.find(item => item.experiment_id === preferredExperimentId) ?? records[0]
+        if (preferred) {
+          const result = await api.experiment(preferred.experiment_id)
           if (active) setSelected(result)
-        }
+        } else if (active) setSelected(null)
       })
       .catch(cause => {
         if (active) setError(cause instanceof Error ? cause.message : 'Could not load experiment results')
       })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [])
+  }, [preferredExperimentId, refreshKey])
+
+  useEffect(() => {
+    if (!runJobId) return
+    let active = true
+    const poll = async () => {
+      try {
+        const job: ExperimentJob = await api.experimentJob(runJobId)
+        if (!active) return
+        setRunStatus(job.status)
+        setRunStage(job.stage)
+        setRunElapsed(job.elapsed_seconds)
+        if (job.status === 'completed') {
+          window.sessionStorage.removeItem(RUN_JOB_STORAGE_KEY)
+          setRunJobId('')
+          setPreferredExperimentId(job.result?.experiment_id ?? null)
+          setRefreshKey(key => key + 1)
+          setRunNotice('Baseline completed. The saved metrics are shown below.')
+        } else if (job.status === 'failed') {
+          window.sessionStorage.removeItem(RUN_JOB_STORAGE_KEY)
+          setRunError(job.error ?? 'Baseline experiment failed')
+          setRunJobId('')
+        }
+      } catch (cause) {
+        if (!active) return
+        window.sessionStorage.removeItem(RUN_JOB_STORAGE_KEY)
+        setRunError(cause instanceof Error ? cause.message : 'Could not read baseline status')
+        setRunJobId('')
+      }
+    }
+    void poll()
+    const timer = window.setInterval(() => { void poll() }, 1000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [runJobId])
+
+  async function startBaseline() {
+    setRunError(null)
+    setRunNotice(null)
+    setStarting(true)
+    try {
+      const job = await api.startBaseline({
+        family: featureFamily,
+        modality,
+        confirm_reviewed_manifest: manifestReviewed,
+      })
+      window.sessionStorage.setItem(RUN_JOB_STORAGE_KEY, job.job_id)
+      setRunStatus(job.status)
+      setRunStage(job.stage)
+      setRunElapsed(job.elapsed_seconds)
+      setRunJobId(job.job_id)
+    } catch (cause) {
+      setRunError(cause instanceof Error ? cause.message : 'Could not start baseline experiment')
+    } finally {
+      setStarting(false)
+    }
+  }
 
   async function selectExperiment(item: ExperimentSummary) {
     setError(null)
@@ -37,10 +112,57 @@ export function Experiments({ benchmark = false }: { benchmark?: boolean }) {
   }
 
   return <div className="page-stack">
-    <div className="page-intro"><div className="eyebrow">{benchmark ? 'MODEL EVALUATION' : 'REPRODUCIBILITY'}</div><h1>{benchmark ? 'Model benchmark' : 'Experiments'}</h1><p>{benchmark ? 'Compare measured baseline results from specimen-grouped holdout experiments.' : 'Review saved configurations, validation protocols, and measured model outputs.'}</p></div>
+    <div className="page-intro"><div className="eyebrow">{benchmark ? 'MODEL EVALUATION' : 'REPRODUCIBILITY'}</div><h1>{benchmark ? 'Model benchmark' : 'Experiments'}</h1><p>{benchmark ? 'Compare classic baselines with pretrained image features using specimen-grouped holdout and cross-validation.' : 'Review saved configurations, validation protocols, and measured model outputs.'}</p></div>
+    {benchmark && <section className="panel baseline-run-panel">
+      <div className="panel-title"><span>RUN A LOCAL BASELINE</span></div>
+      <p className="muted-copy">Uses the local class-manifest draft and configured student image directory. The jury split is not used. Results are saved under <code>artifacts/experiments</code>.</p>
+      <div className="baseline-run-controls">
+        <label>Feature family
+          <select value={featureFamily} onChange={event => setFeatureFamily(event.target.value as BaselineFeatureFamily)} disabled={!!runJobId || starting}>
+            <option value="fusion">Fusion (color + texture + frequency)</option>
+            <option value="color">Color</option>
+            <option value="texture">Texture</option>
+            <option value="frequency">Frequency</option>
+            <option value="micro_patch" disabled={modality !== 'micro'}>Micro patches (micro only)</option>
+          </select>
+        </label>
+        <label>Image modality
+          <select value={modality} onChange={event => {
+            const nextModality = event.target.value as ExperimentModality
+            setModality(nextModality)
+            if (nextModality !== 'micro' && featureFamily === 'micro_patch') setFeatureFamily('fusion')
+          }} disabled={!!runJobId || starting}>
+            <option value="micro">Micro</option>
+            <option value="macro">Macro</option>
+            <option value="all">All modalities</option>
+          </select>
+        </label>
+      </div>
+      <label className="baseline-review">
+        <input type="checkbox" checked={manifestReviewed} onChange={event => setManifestReviewed(event.target.checked)} disabled={!!runJobId || starting} />
+        <span>I reviewed <code>data/manifests/nacre_class_manifest_draft.csv</code> and confirm it is suitable for this exploratory baseline.</span>
+      </label>
+      {runJobId && <div className="task-progress" role="status" aria-live="polite">
+        <div className="task-progress-label"><span>Baseline experiment</span><span>{runStatus || 'connecting'} · {runStage || 'starting'} · {Math.floor(runElapsed)} s</span></div>
+        <div className="task-progress-track" role="progressbar" aria-label="Baseline experiment" aria-valuetext={`${runStatus || 'connecting'} · ${runStage || 'starting'}`}>
+          <span className="task-progress-indicator" />
+        </div>
+        <small className="muted-copy">Image decoding and feature extraction can take several minutes. Progress is indeterminate; no percentage is estimated.</small>
+      </div>}
+      {runError && <div className="inline-alert" role="alert">{runError}</div>}
+      {runNotice && <p className="baseline-run-notice" role="status">{runNotice}</p>}
+      <div className="baseline-run-footer">
+        <small className="muted-copy">This compares baseline classifiers and saves metrics; it does not save a reusable prediction model.</small>
+        <button className="button-primary" type="button" onClick={startBaseline} disabled={!manifestReviewed || !!runJobId || starting}>
+          {starting || runJobId ? <LoaderCircle className="spin" size={15} /> : <Play size={15} />}
+          {starting ? 'Starting…' : runJobId ? 'Baseline running…' : 'Run baseline'}
+        </button>
+      </div>
+    </section>}
+    {benchmark && <PretrainedBenchmarkPanel />}
     {error && <div className="inline-alert" role="alert">{error}</div>}
     {loading && <div className="panel loading-state" role="status"><LoaderCircle className="spin" size={15} /> Loading saved experiments…</div>}
-    {!loading && !error && items.length === 0 && <section className="panel empty-route"><div className="empty-icon"><FlaskConical size={19} /></div><h2>No experiments recorded</h2><p>Create a reviewed manifest and run <code>experiments/run_baselines.py</code>. This workspace will list only saved, measured experiment outputs.</p></section>}
+    {!loading && !error && items.length === 0 && <section className="panel empty-route"><div className="empty-icon"><FlaskConical size={19} /></div><h2>No baseline experiments recorded</h2><p>{benchmark ? 'Run a reviewed baseline or pretrained comparison above. Saved baseline metrics will appear here.' : <>Run <code>experiments/run_baselines.py</code> or use Model benchmark to create a saved result. This page lists recorded experiment outputs only.</>}</p></section>}
     {items.length > 0 && <>
       <section className="panel experiment-list">
         <div className="panel-title"><span>SAVED RUNS · {items.length}</span></div>

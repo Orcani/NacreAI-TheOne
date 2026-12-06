@@ -47,6 +47,10 @@ def test_baselines_split_all_images_by_specimen_and_record_metrics(tmp_path) -> 
     assert result["cross_validation"]["fold_count"] == 3
     assert result["cross_validation"]["specimen_overlap_count"] == 0
     assert all(fold["specimen_overlap_count"] == 0 for fold in result["cross_validation"]["folds"])
+    assert all(
+        set(fold["validation_class_counts"]) == {"class-a", "class-b"}
+        for fold in result["cross_validation"]["folds"]
+    )
     assert set(result["models"]) == {
         "dummy_majority", "svm_linear", "svm_rbf", "logistic_regression", "random_forest",
     }
@@ -103,6 +107,50 @@ def test_baselines_skip_cross_validation_when_class_group_count_is_too_small(tmp
     assert result["cross_validation"]["status"] == "skipped"
     assert "at least 3 distinct specimens" in result["cross_validation"]["reason"]
     assert result["models"]["svm_linear"]["cross_validation"]["status"] == "skipped"
+
+
+def test_cross_validation_stratifies_specimens_not_image_counts(tmp_path) -> None:
+    image_root = tmp_path / "images"
+    image_root.mkdir()
+    manifest_path = tmp_path / "manifest.csv"
+    rows = []
+    for label, color in (("class-a", (220, 40, 40)), ("class-b", (30, 50, 220))):
+        for specimen_number in range(5):
+            specimen_id = f"{label}-{specimen_number}"
+            image_count = 20 if label == "class-a" and specimen_number == 0 else 1
+            for image_number in range(image_count):
+                relative_path = f"{specimen_id}-{image_number}.png"
+                varied_color = (
+                    (color[0] - specimen_number * 10, color[1] + image_number, color[2])
+                    if label == "class-a"
+                    else (color[0] + specimen_number, color[1], color[2] - image_number)
+                )
+                Image.new("RGB", (12, 12), color=varied_color).save(image_root / relative_path)
+                rows.append({
+                    "image_path": relative_path,
+                    "specimen_id": specimen_id,
+                    "label": label,
+                })
+    with manifest_path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=("image_path", "specimen_id", "label"))
+        writer.writeheader()
+        writer.writerows(rows)
+
+    result = run_grouped_baselines(
+        manifest_path,
+        image_root,
+        tmp_path / "experiments",
+        family="color",
+        test_size=0.25,
+        seed=42,
+        cv_folds=5,
+    )
+
+    assert result["cross_validation"]["status"] == "complete"
+    assert all(
+        set(fold["validation_class_counts"]) == {"class-a", "class-b"}
+        for fold in result["cross_validation"]["folds"]
+    )
 
 
 def test_baselines_reject_holdout_when_a_class_has_only_one_specimen(tmp_path) -> None:

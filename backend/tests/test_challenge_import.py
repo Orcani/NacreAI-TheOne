@@ -70,6 +70,38 @@ def test_import_matches_paths_and_preserves_source_values(tmp_path: Path) -> Non
     assert json.loads(report_path.read_text(encoding="utf-8"))["selected_sheets"] == ["Images"]
 
 
+def test_import_matches_organizer_csv_paths_and_normalizes_headers(tmp_path: Path) -> None:
+    image_root = tmp_path / "dataset_etudiants"
+    image_dir = image_root / "micro" / "lot03_ind1"
+    image_dir.mkdir(parents=True)
+    Image.new("RGB", (10, 8), (40, 80, 120)).save(image_dir / "P2g_3-1a_1_200x200.tif")
+    annotations_path = image_root / "dataset_nacre_train.csv"
+    annotations_path.write_text(
+        "classe,ordre,famille,genre,espèce,lot,individu,piece,dossier,sous_dossier,"
+        "nom_image,grossissement,vitesse_obturation_(s),angle_illumination,ouverture\n"
+        "Gasteropode,Lepetellida,Haliotidae,Haliotis,Inconnu,3,1,a,micro,lot03_ind1,"
+        "P2g_3-1a_1_200x200.tif,200x200,,,\n",
+        encoding="utf-8-sig",
+    )
+
+    report = import_challenge_dataset(
+        annotations_path,
+        image_root,
+        tmp_path / "manifest.csv",
+        tmp_path / "report.json",
+    )
+    with (tmp_path / "manifest.csv").open(newline="", encoding="utf-8-sig") as file:
+        rows = list(csv.DictReader(file))
+
+    assert report["source_type"] == "csv"
+    assert report["annotation_row_count"] == 1
+    assert report["matched_row_count"] == 1
+    assert rows[0]["relative_path"] == "micro/lot03_ind1/P2g_3-1a_1_200x200.tif"
+    assert rows[0]["matching_status"] == "matched_exact"
+    assert rows[0]["magnification"] == "200x200"
+    assert json.loads(rows[0]["source_metadata_json"])["espèce"] == "Inconnu"
+
+
 def test_import_reports_ambiguous_missing_and_unannotated_images(tmp_path: Path) -> None:
     images = tmp_path / "Images"
     (images / "micro" / "a").mkdir(parents=True)

@@ -323,7 +323,7 @@ Règles :
 <details>
 <summary>Prototype antérieur : backend/ + frontend/</summary>
 
-Une première interface (API FastAPI + React) a été construite en parallèle ; elle n'est pas lancée par `make`. Prérequis : Python 3.11 à 3.13, Node.js 22.
+Une première interface (API FastAPI + React) a été construite en parallèle ; elle n'est pas lancée par `make`. Prérequis : Python 3.11 à 3.13, Node.js 22. Documentation complète, en anglais (comparaison de réseaux figés, identification, Green AI) : [docs/PROTOTYPE.md](docs/PROTOTYPE.md).
 
 ```bash
 ./scripts/setup.sh                      # Windows : .\scripts\setup.ps1

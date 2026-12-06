@@ -4,6 +4,16 @@ import { Link } from 'react-router-dom'
 import { api } from '../services/api'
 import type { ChallengeImportStatus, DatasetImage, DatasetSummary } from '../types'
 
+function TaskProgress({ label, status }: { label: string; status: string }) {
+  const detail = status || 'Starting…'
+  return <div className="task-progress" role="status" aria-live="polite">
+    <div className="task-progress-label"><span>{label}</span><span>{detail}</span></div>
+    <div className="task-progress-track" role="progressbar" aria-label={label} aria-valuetext={detail}>
+      <span className="task-progress-indicator" />
+    </div>
+  </div>
+}
+
 export function Dataset({ summary, onSummary }: { summary: DatasetSummary | null; onSummary: (data: DatasetSummary) => void }) {
   const [jobId, setJobId] = useState<string | null>(null)
   const [status, setStatus] = useState('')
@@ -124,26 +134,31 @@ export function Dataset({ summary, onSummary }: { summary: DatasetSummary | null
     <div className="page-intro"><div className="eyebrow">DATA GOVERNANCE</div><h1>Dataset explorer</h1><p>Audit authorized local image files before interpreting annotations or training any model.</p></div>
     <section className="panel dataset-intro">
       <div className="empty-icon"><Database size={20} /></div>
-      <div><h2>{summary?.image_count ? 'Latest audit' : 'No audited dataset'}</h2><p>{summary?.message ?? 'Place challenge images in data/raw. Raw files are read-only to the audit; generated reports are written under data/reports.'}</p></div>
+      <div>
+        <h2>{summary?.image_count ? 'Latest audit' : 'No audited dataset'}</h2>
+        <p>{summary?.message ?? 'By default, the audit scans data/raw/DataChallenge_Nacre/dataset_etudiants, not the jury split. It does not modify source images; reports are saved under data/reports.'}</p>
+        {jobId && <TaskProgress label="Dataset audit" status={status} />}
+      </div>
       <button className="button-primary" onClick={runAudit} disabled={!!jobId}>{jobId ? <LoaderCircle className="spin" size={16} /> : <Play size={15} />}{jobId ? status || 'Starting…' : 'Run local audit'}</button>
     </section>
     {error && <div className="inline-alert" role="alert">{error}</div>}
     <section className="panel dataset-intro">
       <div className="empty-icon"><FileSpreadsheet size={20} /></div>
       <div>
-        <h2>{challengeStatus?.status === 'completed' ? 'Challenge metadata imported' : 'Import challenge workbook'}</h2>
+        <h2>{challengeStatus?.status === 'completed' ? 'Challenge annotations imported' : 'Import challenge annotations'}</h2>
         <p>{challengeStatus?.status === 'completed'
-          ? `${challengeStatus.matched_row_count ?? 0} of ${challengeStatus.annotation_row_count ?? 0} workbook rows matched; ${challengeStatus.ambiguous_row_count ?? 0} ambiguous and ${challengeStatus.metadata_missing_image_count ?? 0} images without metadata.`
-          : challengeStatus?.message ?? 'The importer reads the organizer workbook and local Images folder; uncertain matches remain unresolved for review.'}</p>
-        {challengeStatus?.status !== 'completed' && <small className="muted-copy">Expected by default: data/raw/challenge-2026/Dataset_nacre.xlsx and Images/</small>}
+          ? `${challengeStatus.matched_row_count ?? 0} of ${challengeStatus.annotation_row_count ?? 0} annotation rows matched; ${challengeStatus.ambiguous_row_count ?? 0} ambiguous, ${challengeStatus.image_read_error_count ?? 0} unreadable.`
+          : challengeStatus?.message ?? 'The importer reads the organizer CSV and its local micro/macro image folders; uncertain matches remain unresolved for review.'}</p>
+        {challengeStatus?.status !== 'completed' && <small className="muted-copy">Default: data/raw/DataChallenge_Nacre/dataset_etudiants/dataset_nacre_train.csv</small>}
+        {challengeJobId && <TaskProgress label="Annotation import" status={challengeJobStatus} />}
       </div>
       <button
         className="button-primary"
         onClick={importChallenge}
-        disabled={!!challengeJobId || !challengeStatus?.workbook_available || !challengeStatus.image_root_available}
+        disabled={!!challengeJobId || !challengeStatus?.annotations_available || !challengeStatus.image_root_available}
       >
         {challengeJobId ? <LoaderCircle className="spin" size={16} /> : <FileSpreadsheet size={15} />}
-        {challengeJobId ? challengeJobStatus || 'Importing…' : 'Import workbook'}
+        {challengeJobId ? challengeJobStatus || 'Importing…' : 'Import annotations'}
       </button>
     </section>
     {challengeError && <div className="inline-alert" role="alert">{challengeError}</div>}
@@ -168,7 +183,7 @@ export function Dataset({ summary, onSummary }: { summary: DatasetSummary | null
           <div className="image-grid">
             {images.map(image => <article className="image-card" key={image.relative_path}>
               <Link className="image-thumb" to={`/laboratory?image=${encodeURIComponent(image.image_id)}`} aria-label={`Open ${image.relative_path} in image laboratory`} title={`Inspect ${image.relative_path}`}>
-                <img src={api.datasetImageUrl(image.image_id)} loading="lazy" alt="" />
+                <img src={api.datasetImageThumbnailUrl(image.image_id)} loading="lazy" alt="" />
                 <span className="inspect-overlay">Open in laboratory ↗</span>
               </Link>
               <div className="image-card-info"><b title={image.relative_path}>{image.relative_path}</b><small>{image.width} × {image.height} · {(image.size_bytes / 1024 / 1024).toFixed(2)} MB</small></div>

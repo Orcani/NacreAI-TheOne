@@ -1,16 +1,19 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Experiments } from './Experiments'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  window.sessionStorage.clear()
+})
 
 describe('saved experiments', () => {
   it('keeps the benchmark empty until real runs are returned', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 }),
-    ))
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(
+      new Response(JSON.stringify({ items: [], total: 0, active_model_id: null }), { status: 200 }),
+    )))
     render(<Experiments benchmark />)
-    expect(await screen.findByText('No experiments recorded')).toBeInTheDocument()
+    expect(await screen.findByText('No baseline experiments recorded')).toBeInTheDocument()
     expect(screen.queryByText(/0\.000/)).not.toBeInTheDocument()
   })
 
@@ -56,12 +59,65 @@ describe('saved experiments', () => {
       },
       scientific_note: 'Synthetic unit-test result only.',
     }
-    vi.stubGlobal('fetch', vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ items: [record], total: 1 }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify(result), { status: 200 })))
+    vi.stubGlobal('fetch', vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/experiments')) {
+        return Promise.resolve(new Response(JSON.stringify({ items: [record], total: 1 }), { status: 200 }))
+      }
+      if (url.endsWith(`/api/experiments/${record.experiment_id}`)) {
+        return Promise.resolve(new Response(JSON.stringify(result), { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ items: [], total: 0, active_model_id: null }), { status: 200 }))
+    }))
     render(<Experiments benchmark />)
     expect(await screen.findByText('COLOR · MICRO · 1 MODELS')).toBeInTheDocument()
     expect(await screen.findByRole('row', { name: /svm linear/i })).toHaveTextContent('1.000')
     expect(screen.getByText('GroupShuffleSplit')).toBeInTheDocument()
+  })
+
+  it('requires manifest confirmation before submitting a local baseline', async () => {
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/experiments/run')) {
+        return Promise.resolve(new Response(JSON.stringify({
+          job_id: 'b'.repeat(32),
+          status: 'queued',
+          progress: 0,
+          stage: 'baseline experiment',
+          elapsed_seconds: 0,
+        }), { status: 202 }))
+      }
+      if (url.includes('/api/experiments/jobs/')) {
+        return Promise.resolve(new Response(JSON.stringify({
+          job_id: 'b'.repeat(32),
+          status: 'running',
+          progress: 0,
+          stage: 'baseline experiment',
+          elapsed_seconds: 1,
+        }), { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<Experiments benchmark />)
+
+    const runButton = await screen.findByRole('button', { name: 'Run baseline' })
+    expect(runButton).toBeDisabled()
+    fireEvent.click(screen.getByLabelText(/confirm it is suitable for this exploratory baseline/i))
+    expect(runButton).toBeEnabled()
+    fireEvent.click(runButton)
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/experiments/run'),
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          family: 'fusion',
+          modality: 'micro',
+          confirm_reviewed_manifest: true,
+        }),
+      }),
+    ))
+    expect(await screen.findByText(/running · baseline experiment/i)).toBeInTheDocument()
   })
 })

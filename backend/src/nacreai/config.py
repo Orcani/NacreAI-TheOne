@@ -6,10 +6,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     data_dir: Path = Path("data")
+    challenge_annotations: Path | None = None
     challenge_workbook: Path | None = None
     challenge_images: Path | None = None
     upload_max_bytes: int = 20 * 1024 * 1024
-    max_image_pixels: int = 40_000_000
+    identification_max_bytes: int = 500 * 1024 * 1024
+    max_image_pixels: int = 50_000_000
     allowed_origins: str = "http://localhost:5173"
 
     model_config = SettingsConfigDict(env_prefix="NACREAI_", extra="ignore")
@@ -27,12 +29,27 @@ class Settings(BaseSettings):
         return self.data_dir / "reports"
 
     @property
+    def challenge_annotations_path(self) -> Path:
+        return (
+            self.challenge_annotations
+            or self.challenge_workbook
+            or self.raw_dir / "DataChallenge_Nacre" / "dataset_etudiants" / "dataset_nacre_train.csv"
+        )
+
+    @property
     def challenge_workbook_path(self) -> Path:
-        return self.challenge_workbook or self.raw_dir / "challenge-2026" / "Dataset_nacre.xlsx"
+        return self.challenge_annotations_path
 
     @property
     def challenge_images_path(self) -> Path:
-        return self.challenge_images or self.raw_dir / "challenge-2026" / "Images"
+        return (
+            self.challenge_images
+            or self.raw_dir / "DataChallenge_Nacre" / "dataset_etudiants"
+        )
+
+    @property
+    def audit_images_path(self) -> Path:
+        return self.challenge_images_path if self.challenge_images_path.is_dir() else self.raw_dir
 
 
 @lru_cache

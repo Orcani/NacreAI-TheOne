@@ -1,6 +1,7 @@
 import csv
+import warnings
 
-from PIL import Image
+from PIL import Image, TiffImagePlugin, TiffTags
 
 from nacreai.audit import run_audit
 
@@ -81,3 +82,22 @@ def test_audit_records_capture_metadata_quality_and_near_duplicate_screening(tmp
     assert float(rows["first.png"]["contrast_std"]) > 0
     assert float(rows["first.png"]["laplacian_variance"]) >= 0
     assert {path.name: path.read_bytes() for path in (first, second)} == original_bytes
+
+
+def test_audit_ignores_only_pillow_warning_for_malformed_iptc_tag(tmp_path) -> None:
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    tag_info = TiffImagePlugin.ImageFileDirectory_v2()
+    tag_info.tagtype[33723] = TiffTags.SHORT
+    with warnings.catch_warnings(record=True) as creation_warnings:
+        warnings.simplefilter("always")
+        tag_info[33723] = (1, 2)
+        Image.new("RGB", (8, 8), (20, 30, 40)).save(raw / "metadata.tif", tiffinfo=tag_info)
+    assert any("Metadata Warning, tag 33723" in str(item.message) for item in creation_warnings)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        summary = run_audit(raw, tmp_path / "reports", max_pixels=1000)
+
+    assert summary["image_count"] == 1
+    assert not any("Metadata Warning, tag 33723" in str(item.message) for item in caught)
