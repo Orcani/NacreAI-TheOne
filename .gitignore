@@ -50,3 +50,10 @@ artifacts/
 Thumbs.db
 .ruff_cache/
 requirements.lock.tmp
+
+# --- Expériences de Hadjira ---------------------------------------------------
+# Son dossier local de données du challenge : jamais dans Git
+dataset_etudiants/
+.venv311/
+# Résultats dérivés des données
+experiments/results*/

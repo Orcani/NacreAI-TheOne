@@ -38,9 +38,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Aucune donnée du challenge dans data/, outputs/, artifacts/
+      - name: Aucune donnée du challenge dans data/, outputs/, artifacts/, dataset_etudiants/
         run: |
-          bad=$(git ls-files data outputs artifacts | grep -v '/\.gitkeep$' || true)
+          bad=$(git ls-files data outputs artifacts dataset_etudiants | grep -v '/\.gitkeep$' || true)
           if [ -n "$bad" ]; then
             echo "::error::Fichiers interdits (données du challenge non diffusables) :"; echo "$bad"; exit 1
           fi

@@ -34,12 +34,12 @@ repos:
     hooks:
       - id: gitleaks
 
-  # Interdit tout fichier ajouté dans data/ ou outputs/ (sauf .gitkeep)
+  # Interdit tout fichier ajouté dans data/, outputs/ ou dataset_etudiants/ (sauf .gitkeep)
   - repo: local
     hooks:
       - id: pas-de-donnees-du-challenge
         name: Aucune donnée du challenge
-        entry: Les fichiers de data/ et outputs/ ne vont pas dans Git
+        entry: Les fichiers de data/, outputs/ et dataset_etudiants/ ne vont pas dans Git
         language: fail
-        files: ^(data|outputs)/
+        files: ^(data|outputs|dataset_etudiants)/
         exclude: \.gitkeep$

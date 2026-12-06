@@ -1,6 +1,7 @@
 # Les données du challenge ne doivent jamais entrer dans l'image (diffusion interdite)
 data/
 outputs/
+dataset_etudiants/
 notebooks/.ipynb_checkpoints/
 .git/
 .env
