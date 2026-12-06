@@ -358,9 +358,9 @@ Interface sur <http://localhost:5173>. Réglages dans `.env` (modèle : `.env.ex
 
 | Membre | Rôle | Côté projet |
 | --- | --- | --- |
-| Nacre Rose | Intelligence artificielle | Modèles et validation |
-| Nacre Bleu | Intelligence artificielle · représente l'équipe | Modèles et validation |
-| Nacre Vert | DevSecOps · rapporteuse | Infrastructure, application et rendu |
+| TALEB Hadjira | Intelligence artificielle | Modèles et validation |
+| GHEMARI Ahmed| Intelligence artificielle · représente l'équipe | Modèles et validation |
+| SAMBOUNI Delphine | DevSecOps · rapporteuse | Infrastructure, application et rendu |
 
 Merci à ETIS, à l'Institut national du patrimoine et à l'équipe du Data Challenge IA Pau 2026 pour le sujet et les données.
 
