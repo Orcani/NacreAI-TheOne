@@ -19,6 +19,35 @@
 {% set ns = namespace(n=0) %}
 {% set coh = r.coherence %}
 
+{% if r.votes %}{% set ns.n = ns.n + 1 %}
+<section class="card zone">
+  <h2>{{ ns.n }}. Le vote de chaque image micro</h2>
+  <p class="muted">DINOv2, un réseau figé (non réentraîné), décrit chaque image par 768 nombres. Une régression logistique, entraînée sur nos coquillages, en tire une probabilité. Le verdict est la moyenne des images : une image isolée qui se trompe pèse peu.</p>
+  <ul class="votes">
+    {% for v in r.votes %}
+    {% set vc = classes[v.label] %}
+    <li class="stack" style="gap: 4px">
+      <div class="row between"><span class="filelist-name">{{ v.name or "Image " ~ loop.index }}</span><span class="{{ 'muted' if v.ood else vc.css }}">{% if v.ood %}Écartée : trop différente des images d'entraînement · {% endif %}{{ vc.mark }} {{ vc.label }} · {{ v.p }} %</span></div>
+      <div class="bar"><span class="fill-{{ vc.css }}" style="width: {{ v.p }}%"></span></div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if r.threshold %}<p class="small muted">Moyenne : {{ r.confidence }} % ; seuil d'abstention : {{ r.threshold }} %, fixé à l'avance.</p>{% endif %}
+</section>
+{% endif %}
+
+{% if r.similar %}{% set ns.n = ns.n + 1 %}
+<section class="card zone">
+  <h2>{{ ns.n }}. Les coquillages d'entraînement les plus ressemblants</h2>
+  <p class="muted">Même description DINOv2, comparée au vecteur moyen de chaque coquillage connu. Écart : 0 = même direction ; plus il est petit, plus ils se ressemblent.</p>
+  <ul class="votes">
+    {% for s in r.similar %}{% set sc = classes[s.cls] %}
+    <li class="row between"><strong>{{ s.id }}</strong><span class="{{ sc.css }}">{{ sc.mark }} {{ sc.label }}{% if s.d %} · écart {{ s.d }}{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 {% if r.curve %}{% set ns.n = ns.n + 1 %}
 <section class="card zone">
   <h2>{{ ns.n }}. La couleur selon l'angle d'éclairage</h2>
@@ -32,11 +61,23 @@
 <section class="card zone">
   <h2>{{ ns.n }}. Le motif des tablettes au microscope</h2>
   <div class="row" style="align-items: flex-start; gap: 24px">
+    {% if r.spectrum %}
+    <figure class="stack" style="margin: 0; gap: 4px">
+      <img src="{{ r.spectrum }}" width="180" height="180" alt="Spectre de Fourier de la première image micro" style="border-radius: 8px">
+      <figcaption class="small muted">Spectre de Fourier, 1re image</figcaption>
+    </figure>
+    {% else %}
     <div class="thumb" aria-hidden="true" style="width: 180px; height: 180px; background: repeating-linear-gradient({{ '115deg' if r.verdict == 'bivalve' else '90deg' }}, var(--surf2) 0 6px, var(--line2) 6px 8px)"></div>
+    {% endif %}
     <div class="stack" style="flex: 1 1 260px">
       {% if r.texture %}<p>{{ r.texture }}.</p>{% endif %}
       {% if coh.pitch_um is not none %}<p class="muted">Pas des terrasses mesuré par Fourier : ≈ {{ coh.pitch_um|string|replace(".", ",") }} µm</p>{% endif %}
+      {% if r.spectrum %}
+      <p class="small muted">Lecture : chaque point du spectre est un motif qui se répète ; près du centre, les grandes structures ; vers les bords, les détails fins. Une traînée dans une direction signale des motifs parallèles (perpendiculaires à la traînée).</p>
+      <p class="small muted">Description mesurée, <strong>non utilisée par le modèle</strong>. Pas de conversion en µm : il faudrait la taille d'un pixel au grossissement du microscope.</p>
+      {% else %}
       <p class="small muted">Aperçu schématique, pas l'image analysée</p>
+      {% endif %}
     </div>
   </div>
 </section>

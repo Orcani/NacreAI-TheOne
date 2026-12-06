@@ -52,10 +52,22 @@ Prérequis : Docker et `make` (Linux, macOS ou WSL). Rien d'autre à installer :
 make
 ```
 
-Cette commande construit l'image, contrôle le style, lance les tests, démarre l'application sur <http://127.0.0.1:8000> et vérifie que chaque page répond. Par défaut, l'application tourne en **mode démo** (`NACRE_DEMO=1`) : des valeurs fictives, signalées par un bandeau sur chaque page. Pour n'afficher que les vrais résultats :
+Cette commande construit l'image, contrôle le style, lance les tests, démarre l'application sur <http://127.0.0.1:8000> et vérifie que chaque page répond. Par défaut, l'application utilise le **vrai modèle** : déposez une ou plusieurs images micro (grossissement 200×200) sur la page Identifier pour obtenir un verdict bivalve / gastéropode.
+
+- Le classifieur micro est livré avec le code (`models/model_micro.joblib`, 26 Ko : moyennes, écarts-types et coefficients d'une régression logistique, aucune image ni nom de fichier) et copié dans l'image Docker.
+- Les poids de DINOv2 ViT-S/14 (`facebook/dinov2-small`, licence Apache 2.0, environ 90 Mo) se téléchargent depuis Hugging Face à la première analyse, puis restent dans le volume `model-cache` : il faut une connexion internet la première fois, et cette première analyse prend une quinzaine de secondes.
+- Sous **70 % de confiance** (seuil fixé à l'avance), l'outil répond « Indéterminé » et recommande une analyse en laboratoire.
+- Seule la branche micro décide : la macro n'a pas de classifieur (trop peu de coquillages photographiés).
+- Ce que montre un résultat réel :
+  - le vote de chaque image (page Pourquoi) ;
+  - la texture mesurée par transformée de Fourier 2D (période dominante en pixels, orientation, spectre), présentée comme une description que le modèle n'utilise pas ;
+  - l'énergie de la prédiction, estimée par CodeCarbon : il n'y a pas de capteur matériel sous WSL ou Docker.
+- Si le modèle contient les centres des classes et un vecteur moyen par coquillage d'entraînement, l'app écarte aussi les images trop différentes des images d'entraînement et affiche les 3 coquillages les plus proches.
+
+Pour la démonstration de l'interface avec des valeurs fictives (bandeau sur chaque page) :
 
 ```bash
-NACRE_DEMO=0 docker compose up -d app
+NACRE_DEMO=1 docker compose up -d app
 ```
 
 | Commande | Effet |

@@ -11,7 +11,7 @@ Principes :
   fictives n'apparaissent qu'avec NACRE_DEMO=1, et un bandeau le signale.
 
 Branchement du modèle (format d'échange proposé, à valider en équipe) :
-quand outputs/model.joblib existe, un dépôt d'images appelle
+quand un modèle existe (outputs/model.joblib, sinon models/model_micro.joblib), un dépôt d'images appelle
 
     src.predict.predict(micro=[octets, ...], macro=[octets, ...]) -> dict
 
@@ -24,13 +24,16 @@ predict) alimente l'énergie par prédiction du panneau Supervision (page Sobri�
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import io
 import logging
 import os
 import secrets
+import threading
 import time
 from collections import OrderedDict
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -48,11 +51,37 @@ BASE = Path(__file__).resolve().parent
 DEMO = os.environ.get("NACRE_DEMO", "0") == "1"
 log = logging.getLogger("nacreai")
 
-MAX_FILES = 30                    # par source (micro ou macro)
-MAX_BYTES = 40 * 1024 * 1024      # 40 Mo par image (les TIFF micro sont lourds)
+MAX_FILES = 100                   # par source (un coquillage macro compte environ 80 images)
+MAX_TOTAL_BYTES = 1024**3         # 1 Go par analyse, micro et macro ensemble (images gardées en mémoire)
 MAX_RESULTS = 50                  # résultats gardés en mémoire (jamais les images)
 
-app = FastAPI(title="NacreAI", docs_url=None, redoc_url=None)
+
+def _taille(n: int) -> str:
+    """Taille lisible : « 620,4 Mo », « 1,2 Go » ou « 1 Go »."""
+    value, unit = (n / 1024**3, "Go") if n >= 1024**3 else (n / 1024**2, "Mo")
+    return f"{value:.1f}".replace(".", ",").removesuffix(",0") + " " + unit
+
+
+def _warm_up() -> None:
+    """Charge DINOv2 et le classifieur (et télécharge les poids la première fois)."""
+    try:
+        warm = getattr(importlib.import_module("src.predict"), "warm_up", None)
+        if warm:
+            warm()
+            log.info("Modèle chargé : la première analyse sera rapide")
+    except Exception:  # sans réseau, on réessaiera à la première analyse
+        log.exception("Préchargement du modèle impossible")
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    # En arrière-plan : le site répond tout de suite, le modèle est prêt quelques secondes après.
+    if not DEMO and results.model_ready():
+        threading.Thread(target=_warm_up, name="warm-up", daemon=True).start()
+    yield
+
+
+app = FastAPI(title="NacreAI", docs_url=None, redoc_url=None, lifespan=_lifespan)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 supervision = monitoring.Supervision()  # compteurs en mémoire, remis à zéro au redémarrage
@@ -77,7 +106,7 @@ CLASSES = {
 
 # Champs optionnels d'un résultat ; absents, ils valent None et la page masque le bloc.
 FIELDS = ("individu", "level", "micro", "macro", "curve", "curve_ref", "texture",
-          "thickness_nm", "thickness_sd", "coherence", "similar", "energy")
+          "thickness_nm", "thickness_sd", "coherence", "similar", "energy", "threshold", "votes", "reason", "spectrum")
 COHERENCE = ("pitch_um", "predicted_deg", "observed_deg", "ok")
 
 # Courbes moyennes FICTIVES : affichées seulement en mode démo.
@@ -165,6 +194,8 @@ def normalize(raw: Any, sources: str) -> dict[str, Any] | None:
         p = _percent(b.get("p")) if isinstance(b, dict) else None
         # Avis gardé seulement s'il a une classe connue et un pourcentage entre 0 et 100.
         r[side] = {"label": b["label"], "p": p} if p is not None and b.get("label") in CLASSES else None
+    # Seuil réellement appliqué par le modèle (affiché sur la jauge), sinon None.
+    r["threshold"] = _percent(r["threshold"]) or None
     r["curve"] = _curve(r["curve"])
     ref = r["curve_ref"] if isinstance(r["curve_ref"], dict) else {}
     r["curve_ref"] = {k: c for k in ("bivalve", "gasteropode") if (c := _curve(ref.get(k)))} or None
@@ -172,6 +203,18 @@ def normalize(raw: Any, sources: str) -> dict[str, Any] | None:
     r["coherence"] = {k: coh.get(k) for k in COHERENCE}
     r["similar"] = [s for s in (r["similar"] or [])
                     if isinstance(s, dict) and s.get("cls") in CLASSES]
+    # Vote de chaque image : gardé seulement si chaque ligne est valide (classe connue, 0-100 %).
+    votes = r["votes"] if isinstance(r["votes"], list) and len(r["votes"]) <= MAX_FILES else []
+    clean = [{"label": v["label"], "p": _percent(v.get("p")), "ood": v.get("ood") is True} for v in votes
+             if isinstance(v, dict) and v.get("label") in CLASSES and _percent(v.get("p")) is not None]
+    r["votes"] = clean if len(clean) == len(votes) else []
+    # Textes courts affichés tels quels (échappés par Jinja) ; autre chose est ignoré.
+    for key in ("reason", "energy", "texture"):
+        r[key] = r[key] if isinstance(r[key], str) and 0 < len(r[key]) <= 300 else None
+    # Spectre de Fourier : petite image PNG intégrée, rien d'autre.
+    sp = r["spectrum"]
+    ok = isinstance(sp, str) and sp.startswith("data:image/png;base64,") and len(sp) < 300_000
+    r["spectrum"] = sp if ok else None
     return r
 
 
@@ -222,7 +265,12 @@ def identifier(request: Request):
 
 
 # Limites affichées sur la page Identifier (mêmes valeurs que les contrôles).
-templates.env.globals.update(max_files=MAX_FILES, max_mb=MAX_BYTES // (1024 * 1024))
+templates.env.globals.update(max_files=MAX_FILES, max_total=MAX_TOTAL_BYTES, max_total_txt=_taille(MAX_TOTAL_BYTES))
+
+# Version du CSS et du JS (empreinte de leur contenu), ajoutée à leur adresse :
+# après une mise à jour, le navigateur charge les nouveaux fichiers au lieu de sa copie en cache.
+_assets = b"".join((BASE / "static" / p).read_bytes() for p in ("css/nacre.css", "js/app.js"))
+templates.env.globals["asset_v"] = hashlib.sha256(_assets).hexdigest()[:10]
 
 
 @app.post("/identifier", response_class=HTMLResponse)
@@ -237,16 +285,27 @@ async def analyser(request: Request):
         return render(request, tpl, "identifier", state="vide")
     if len(micro) > MAX_FILES or len(macro) > MAX_FILES:
         return render(request, tpl, "identifier", state="trop", max_files=MAX_FILES)
+    # Poids total annoncé par le navigateur : refus immédiat, avant toute lecture.
+    total = sum(f.size or 0 for f in micro + macro)
+    if total > MAX_TOTAL_BYTES:
+        return render(request, tpl, "identifier", state="trop_lourd", total=_taille(total))
 
     images: dict[str, list[bytes]] = {"micro": [], "macro": []}
-    unreadable = []
+    names: dict[str, list[str]] = {"micro": [], "macro": []}  # pour l'explication image par image
+    unreadable: list[dict[str, str]] = []  # nom du fichier + raison du refus, affichés tels quels
+    budget = MAX_TOTAL_BYTES                # reste autorisé ; vérifié aussi en lisant (taille non annoncée)
     for side, files in (("micro", micro), ("macro", macro)):
         for f in files:
-            data = await _read_image(f)
-            if data is None:
-                unreadable.append(f.filename)
+            data = await f.read(budget + 1)
+            if len(data) > budget:
+                return render(request, tpl, "identifier", state="trop_lourd", total=None)
+            budget -= len(data)
+            reason = _check_image(data)
+            if reason:
+                unreadable.append({"name": f.filename, "reason": reason})
             else:
                 images[side].append(data)
+                names[side].append(f.filename)
     if unreadable:
         return render(request, tpl, "identifier", state="illisible", unreadable=unreadable)
 
@@ -266,6 +325,9 @@ async def analyser(request: Request):
             return render(request, tpl, "identifier", state="erreur")
         # Le nombre d'images, pas les images : elles ne sont jamais gardées.
         r.update(n_micro=len(images["micro"]), n_macro=len(images["macro"]))
+        if len(r["votes"]) == len(names["micro"]):   # un vote par image micro, dans l'ordre d'envoi
+            for vote, name in zip(r["votes"], names["micro"], strict=True):
+                vote["name"] = name
         url = f"/resultat?id={_remember(r)}"
 
     if htmx:
@@ -273,17 +335,18 @@ async def analyser(request: Request):
     return RedirectResponse(url, status_code=303)
 
 
-async def _read_image(upload: UploadFile) -> bytes | None:
-    """Lit une image en mémoire et vérifie qu'elle s'ouvre, sans l'écrire sur disque."""
-    data = await upload.read(MAX_BYTES + 1)
-    if not data or len(data) > MAX_BYTES:
-        return None
+def _check_image(data: bytes) -> str:
+    """Vérifie qu'une image s'ouvre, sans l'écrire sur disque. Renvoie "" ou la raison du refus."""
+    if not data:
+        return "fichier vide"
     try:
         with Image.open(io.BytesIO(data)) as img:
             img.verify()
-        return data
+        return ""
+    except Image.DecompressionBombError:
+        return "image trop grande en pixels"
     except (UnidentifiedImageError, OSError, ValueError):
-        return None
+        return "format non lu (fichier abîmé ou variante de TIFF non prise en charge)"
 
 
 @app.get("/resultat", response_class=HTMLResponse)
@@ -292,7 +355,9 @@ def resultat(request: Request, exemple: str | None = None, sources: str = "deux"
     r, q = _lookup(exemple, rid, sources)
     if r is None:
         return RedirectResponse("/identifier", status_code=303)
-    return render(request, "resultat.html", "identifier", r=r, q=q, threshold=_threshold())
+    # Le seuil appliqué à CE résultat passe avant celui de metrics.json.
+    return render(request, "resultat.html", "identifier", r=r, q=q,
+                  threshold=r.get("threshold") or _threshold())
 
 
 @app.get("/pourquoi", response_class=HTMLResponse)

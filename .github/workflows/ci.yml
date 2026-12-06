@@ -48,7 +48,7 @@ jobs:
       - name: Aucune image, tableur ou modèle hors des dossiers d'interface
         run: |
           bad=$(git ls-files | grep -iE '\.(tif|tiff|xlsx|xls|csv|parquet|joblib|pkl|pt|pth|onnx|npy|npz|zip|7z|tar|gz|jpg|jpeg|png|webp|bmp)$' \
-                | grep -vE '^(frontend/public/|frontend/src/assets/|app/static/)' || true)
+                | grep -vE '^(frontend/public/|frontend/src/assets/|app/static/|models/model_micro\.joblib$)' || true)
           if [ -n "$bad" ]; then
             echo "::error::Fichiers de données ou de modèle suivis par Git :"; echo "$bad"; exit 1
           fi

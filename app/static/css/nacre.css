@@ -250,6 +250,11 @@ main {
 .bar { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; }
 .bar > span { display: block; height: 100%; border-radius: 5px; background: var(--tx2); }
 .bar.thin { height: 8px; }
+/* Barre partagée (vote des images : bivalve | gastéropode) */
+.bar.split { display: flex; }
+.bar.split > span { border-radius: 0; }
+/* Page Pourquoi : une ligne par image */
+.votes { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .gauge { position: relative; height: 12px; border-radius: 6px; background: var(--track); }
 .gauge > span { display: block; height: 100%; border-radius: 6px; }
 .gauge > i { position: absolute; top: -5px; width: 2px; height: 22px; background: var(--tx); }
@@ -322,6 +327,18 @@ details[open] > summary::after { content: "Replier"; }
 
 .dropzone { border: 2px dashed var(--line2); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
 .dropzone input[type="file"] { color: var(--tx2); }
+/* Liste des images choisies, avec « Retirer » pour chacune (page Identifier) */
+.filelist:empty { display: none; }
+.filelist { display: flex; flex-direction: column; gap: 8px; }
+.filelist .row { justify-content: space-between; }
+.filelist-items { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; border-top: 1px solid var(--line); }
+.filelist-items li { display: flex; align-items: center; gap: 10px; padding: 2px 0; border-bottom: 1px solid var(--line); }
+.filelist-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.btn.linkbtn { min-height: 44px; padding: 0 10px; border-color: transparent; color: var(--link); font-size: 14px; }
+.btn.linkbtn:hover { border-color: var(--line2); }
+.filelist-refused { border: 1px dashed var(--line2); border-radius: 10px; padding: 8px 12px; color: var(--tx2); }
+.filelist-refused p, .filelist-refused ul { margin: 0; }
+.filelist-refused ul { padding-left: 18px; }
 .thumb { width: 64px; height: 64px; border-radius: 8px; border: 1px solid var(--line); }
 .htmx-indicator { display: none; }
 .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: flex; }

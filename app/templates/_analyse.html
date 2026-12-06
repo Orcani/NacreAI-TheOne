@@ -10,13 +10,18 @@
   <h2>Trop d'images</h2>
   <p class="muted">Au plus {{ max_files }} images par source.</p>
 </section>
+{% elif state == "trop_lourd" %}
+<section class="card" role="alert">
+  <h2>Images trop lourdes au total</h2>
+  <p class="muted">{% if total %}{{ total }} envoyés, pour{% else %}La{% endif %} une limite de {{ max_total_txt }} par analyse, micro et macro ensemble. Retire des images de la liste et relance.</p>
+</section>
 {% elif state == "illisible" %}
 <section class="card" role="alert">
   <h2>{{ "Une image n'a pas pu être lue" if unreadable|length == 1 else unreadable|length ~ " images n'ont pas pu être lues" }}</h2>
   <ul class="muted" style="margin: 0; padding-left: 18px">
-    {% for name in unreadable %}<li><strong style="color: var(--tx)">{{ name }}</strong></li>{% endfor %}
+    {% for f in unreadable %}<li><strong style="color: var(--tx)">{{ f.name }}</strong> : {{ f.reason }}</li>{% endfor %}
   </ul>
-  <p class="muted">Fichier abîmé, trop lourd, ou format non pris en charge. Retire-le et relance.</p>
+  <p class="muted">Retire {{ "ce fichier" if unreadable|length == 1 else "ces fichiers" }} de la liste (bouton « Retirer ») et relance l'identification.</p>
 </section>
 {% elif state == "erreur" %}
 <section class="card" role="alert">

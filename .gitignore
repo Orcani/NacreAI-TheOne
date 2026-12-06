@@ -33,6 +33,9 @@ htmlcov/
 *.joblib
 *.pkl
 *.safetensors
+# Exception : le classifieur micro livré (26 Ko : moyennes, écarts-types et coefficients,
+# aucune image ni nom de fichier), pour que le jury puisse tester l'IA.
+!models/model_micro.joblib
 
 # CodeCarbon écrit emissions.csv dans le dossier courant par défaut
 emissions.csv

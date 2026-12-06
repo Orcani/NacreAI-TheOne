@@ -18,7 +18,7 @@ export APP_UID := $(shell id -u)
 export APP_GID := $(shell id -g)
 
 PAGES := / /identifier /pourquoi /donnees /performances /sobriete /methode /equipe \
-         /resultat?exemple=bivalve /supervision.json /static/css/nacre.css /static/vendor/htmx.min.js
+         /supervision.json /static/css/nacre.css /static/vendor/htmx.min.js
 
 .PHONY: all clean fclean re help build up down logs ps lab lint format test smoke nonroot \
         check licences audit scan hooks energie-essai

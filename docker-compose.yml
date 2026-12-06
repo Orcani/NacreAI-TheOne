@@ -47,7 +47,7 @@ services:
     environment:
       TORCH_HOME: /cache/torch
       HF_HOME: /cache/huggingface
-      NACRE_DEMO: ${NACRE_DEMO:-1}   # 1 = valeurs fictives avec bandeau ; 0 = seulement les vrais resultats
+      NACRE_DEMO: ${NACRE_DEMO:-0}   # 0 = vrai modele (defaut) ; 1 = valeurs fictives avec bandeau
     ports:
       - "127.0.0.1:8000:8000"        # accessible depuis cette machine seulement (les images deposees restent locales)
     healthcheck:

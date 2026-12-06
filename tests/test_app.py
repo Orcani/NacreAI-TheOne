@@ -19,6 +19,7 @@ PAGES = ["/", "/identifier", "/pourquoi", "/donnees", "/performances", "/sobriet
 def make_client(monkeypatch, tmp_path, demo):
     monkeypatch.setenv("NACRE_DEMO", "1" if demo else "0")
     monkeypatch.setenv("NACRE_OUTPUTS", str(tmp_path))  # dossier vide : aucun résultat réel
+    monkeypatch.setenv("NACRE_MODELS", str(tmp_path / "models"))  # pas de modèle livré non plus
     import app.main
     import app.results
 
@@ -75,6 +76,39 @@ def test_depot_image_illisible(monkeypatch, tmp_path):
     client = make_client(monkeypatch, tmp_path, demo=True)
     r = client.post("/identifier", files={"micro": ("abime.tif", b"pas une image", "image/tiff")})
     assert "abime.tif" in r.text
+    assert "format non lu" in r.text  # la raison est donnée, fichier par fichier
+
+
+def test_depot_trop_lourd_au_total(monkeypatch, tmp_path):
+    client = make_client(monkeypatch, tmp_path, demo=True)
+    import app.main
+
+    # Limite minuscule : deux petites images, micro et macro, la dépassent ensemble.
+    monkeypatch.setattr(app.main, "MAX_TOTAL_BYTES", len(png_bytes()) + 10)
+    r = client.post("/identifier", files=[("micro", ("a.png", png_bytes(), "image/png")),
+                                          ("macro", ("b.png", png_bytes(), "image/png"))])
+    assert "trop lourdes au total" in r.text
+
+
+def test_depot_sous_la_limite_totale(monkeypatch, tmp_path):
+    client = make_client(monkeypatch, tmp_path, demo=True)
+    import app.main
+
+    monkeypatch.setattr(app.main, "MAX_TOTAL_BYTES", 2 * len(png_bytes()))
+    r = client.post("/identifier", files=[("micro", ("a.png", png_bytes(), "image/png")),
+                                          ("macro", ("b.png", png_bytes(), "image/png"))],
+                    headers={"HX-Request": "true"})
+    assert r.headers["HX-Redirect"] == "/resultat?exemple=bivalve&sources=deux"
+
+
+def test_identifier_annonce_les_limites(monkeypatch, tmp_path):
+    client = make_client(monkeypatch, tmp_path, demo=True)
+    import app.main
+
+    html = client.get("/identifier").text
+    # Le navigateur reçoit les limites du serveur pour refuser une image dès son choix.
+    assert f'data-max-total="{app.main.MAX_TOTAL_BYTES}"' in html
+    assert f'data-max-files="{app.main.MAX_FILES}"' in html
 
 
 def test_depot_demo_htmx_redirige(monkeypatch, tmp_path):
@@ -152,8 +186,21 @@ def test_prediction_minimale(monkeypatch, tmp_path):
     assert pourquoi.status_code == 200 and "Pas de détail" in pourquoi.text
 
 
+def test_abstention_affiche_le_seuil_du_modele(monkeypatch, tmp_path):
+    """Sous le seuil, « Indéterminé », avis micro gardé, trait du seuil sur la jauge."""
+    client = with_model(monkeypatch, tmp_path, lambda micro, macro: {
+        "verdict": "indetermine", "confidence": 62.4, "level": 0, "threshold": 70.0,
+        "micro": {"label": "bivalve", "p": 62.4}, "macro": None})
+    page = client.get(deposer(client, micro=1).headers["HX-Redirect"])
+    assert page.status_code == 200
+    assert "Indéterminé" in page.text and "62 %" in page.text
+    assert "70 %, fixé à l" in page.text  # l'apostrophe est échappée dans le HTML
+    assert 'style="left: 70%"' in page.text
+    assert "analyse en laboratoire est recommandée" in page.text
+
+
 @pytest.mark.parametrize("predict", [
-    lambda micro, macro: 1 / 0,                                    # le modèle plante
+    lambda micro, macro: 1 / 0,                                   # le modèle plante
     lambda micro, macro: {"verdict": "poisson", "confidence": 90},  # classe inconnue
     lambda micro, macro: {"verdict": "bivalve", "confidence": 140},  # hors 0-100
     lambda micro, macro: {"verdict": "bivalve"},                   # confiance absente
@@ -240,7 +287,8 @@ def test_accueil_sans_donnees_pas_de_total(monkeypatch, tmp_path):
 
 def test_identifier_affiche_les_limites(monkeypatch, tmp_path):
     page = make_client(monkeypatch, tmp_path, demo=True).get("/identifier").text
-    assert "Au plus 30 images par source, 40 Mo par image" in page
+    assert "100 images par source" in page
+    assert "1 Go au total" in page
 
 
 # --- Supervision (option A) ---
@@ -270,3 +318,61 @@ def test_supervision_ignore_la_demo(monkeypatch, tmp_path):
     assert client.get("/supervision.json").json()["predictions"] == 0
     page = client.get("/sobriete").text
     assert "Aucune prédiction réelle" in page and "Modèle pas encore installé" in page
+
+
+def test_modele_livre_utilise_si_pas_de_modele_local(monkeypatch, tmp_path):
+    """Sans outputs/model.joblib, l'app prend models/model_micro.joblib (livré dans l'image)."""
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "model_micro.joblib").write_bytes(b"")
+    client = make_client(monkeypatch, tmp_path, demo=False)
+    assert client.get("/sante").json()["modele"] is True
+    import app.results
+    assert app.results.model_path() == tmp_path / "models" / "model_micro.joblib"
+
+
+def test_modele_local_prioritaire(monkeypatch, tmp_path):
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "model_micro.joblib").write_bytes(b"")
+    (tmp_path / "model.joblib").write_bytes(b"")
+    make_client(monkeypatch, tmp_path, demo=False)
+    import app.results
+    assert app.results.model_path() == tmp_path / "model.joblib"
+
+
+def test_votes_par_image_affiches_avec_les_noms(monkeypatch, tmp_path):
+    """Le résultat résume le vote des images ; Pourquoi détaille chaque image, avec son nom."""
+    client = with_model(monkeypatch, tmp_path, lambda micro, macro: {
+        "verdict": "bivalve", "confidence": 75, "level": 1, "threshold": 70.0,
+        "micro": {"label": "bivalve", "p": 75},
+        "votes": [{"label": "bivalve", "p": 90}, {"label": "gasteropode", "p": 60}]})
+    files = [("micro", (f"zone{i}.png", png_bytes(), "image/png")) for i in (1, 2)]
+    url = client.post("/identifier", files=files, headers={"HX-Request": "true"}).headers["HX-Redirect"]
+    page = client.get(url).text
+    assert "Vote des images micro" in page and "Sur 2 images" in page
+    assert "1 penche bivalve" in page and "Voir le détail image par image" in page
+    pourquoi = client.get(url.replace("/resultat", "/pourquoi")).text
+    assert "Le vote de chaque image micro" in pourquoi
+    assert "zone1.png" in pourquoi and "zone2.png" in pourquoi and "60 %" in pourquoi
+    assert "Pas de détail" not in pourquoi
+
+
+def test_votes_invalides_ignores(monkeypatch, tmp_path):
+    client = with_model(monkeypatch, tmp_path, lambda micro, macro: {
+        "verdict": "bivalve", "confidence": 80, "votes": [{"label": "poisson", "p": 90}]})
+    page = client.get(deposer(client, micro=1).headers["HX-Redirect"]).text
+    assert "Vote des images micro" not in page
+
+
+def test_raison_voisins_et_energie_affiches(monkeypatch, tmp_path):
+    client = with_model(monkeypatch, tmp_path, lambda micro, macro: {
+        "verdict": "indetermine", "confidence": 55, "level": 0, "threshold": 70.0,
+        "reason": "Les images sont trop différentes des images micro d'entraînement.",
+        "votes": [{"label": "bivalve", "p": 55, "ood": True}],
+        "similar": [{"id": "lot01_ind1", "cls": "bivalve", "d": "0,12"}],
+        "energy": "0,02 Wh · 1 mgCO₂e (estimation CodeCarbon)", "energy_wh": 0.02})
+    url = deposer(client, micro=1).headers["HX-Redirect"]
+    page = client.get(url).text
+    assert "trop différentes des images micro" in page
+    assert "lot01_ind1" in page and "estimation CodeCarbon" in page
+    pourquoi = client.get(url.replace("/resultat", "/pourquoi")).text
+    assert "Écartée" in pourquoi and "les plus ressemblants" in pourquoi

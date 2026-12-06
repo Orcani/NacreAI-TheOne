@@ -95,14 +95,129 @@
   }, { passive: true });
 
   // Page Identifier : liste des fichiers choisis, avant l'envoi.
+  // Chaque sélection s'ajoute aux précédentes ; chaque image peut être retirée avant l'envoi.
+  // Les limites viennent du serveur via data-max-files (par source) et data-max-total
+  // (poids total, micro et macro ensemble) : une image au-delà est signalée tout de suite
+  // et n'est jamais envoyée.
+  var chosen = {};          // nom du champ → liste des fichiers gardés
+  var canEdit = typeof DataTransfer === "function";
+
+  function mo(n) {
+    var go = n >= 1073741824;
+    var v = (go ? n / 1073741824 : n / 1048576).toFixed(1).replace(".", ",").replace(/,0$/, "");
+    return v + (go ? " Go" : " Mo");
+  }
+  function totalChosen() {
+    return Object.keys(chosen).reduce(function (s, k) {
+      return s + chosen[k].reduce(function (t, f) { return t + f.size; }, 0);
+    }, 0);
+  }
+  function renderTotal(maxTotal) {
+    var p = document.getElementById("total-envoi");
+    if (!p) return;
+    var t = totalChosen();
+    p.hidden = t === 0;
+    p.textContent = "Total à envoyer : " + mo(t) + " sur " + mo(maxTotal) + " autorisés";
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  }
+
+  function syncInput(input) {
+    var dt = new DataTransfer();
+    chosen[input.name].forEach(function (f) { dt.items.add(f); });
+    input.files = dt.files;   // c'est ce contenu qui part avec le formulaire
+  }
+
+  function renderList(input, refused) {
+    var out = document.getElementById(input.getAttribute("data-file-list"));
+    if (!out) return;
+    var files = chosen[input.name] || [];
+    out.textContent = "";
+    if (files.length) {
+      var total = files.reduce(function (s, f) { return s + f.size; }, 0);
+      var head = el("div", "row");
+      head.appendChild(el("span", "small", files.length + (files.length > 1 ? " images" : " image") + " · " + mo(total)));
+      if (files.length > 1) {
+        var all = el("button", "btn linkbtn", "Tout retirer");
+        all.type = "button";
+        all.setAttribute("data-remove-all", input.name);
+        head.appendChild(all);
+      }
+      out.appendChild(head);
+      var ul = el("ul", "filelist-items");
+      files.forEach(function (f, i) {
+        var li = el("li");
+        li.appendChild(el("span", "filelist-name", f.name));
+        li.appendChild(el("span", "small muted", mo(f.size)));
+        var b = el("button", "btn linkbtn", "Retirer");
+        b.type = "button";
+        b.setAttribute("data-remove", input.name);
+        b.setAttribute("data-index", String(i));
+        b.setAttribute("aria-label", "Retirer " + f.name);
+        li.appendChild(b);
+        ul.appendChild(li);
+      });
+      out.appendChild(ul);
+    }
+    if (refused && refused.length) {
+      var note = el("div", "filelist-refused");
+      note.setAttribute("role", "status");
+      note.appendChild(el("p", "small", refused.length > 1 ? "Non ajoutées :" : "Non ajoutée :"));
+      var rl = el("ul");
+      refused.forEach(function (r) { rl.appendChild(el("li", "small", r)); });
+      note.appendChild(rl);
+      out.appendChild(note);
+    }
+  }
+
   document.addEventListener("change", function (ev) {
     var input = ev.target;
     if (!input.matches || !input.matches("input[type=file][data-file-list]")) return;
-    var out = document.getElementById(input.getAttribute("data-file-list"));
-    if (!out) return;
-    var names = Array.prototype.map.call(input.files, function (f) { return f.name; });
-    var shown = names.slice(0, 5).join(", ") + (names.length > 5 ? "…" : "");
-    out.textContent = names.length ? names.length + (names.length > 1 ? " images : " : " image : ") + shown : "";
+    var maxFiles = parseInt(input.getAttribute("data-max-files"), 10) || Infinity;
+    var maxTotal = parseInt(input.getAttribute("data-max-total"), 10) || Infinity;
+    if (!canEdit) {           // navigateur très ancien : simple liste, le serveur vérifie
+      var names = Array.prototype.map.call(input.files, function (f) { return f.name; });
+      var out = document.getElementById(input.getAttribute("data-file-list"));
+      if (out) out.textContent = names.length ? names.length + " image(s) : " + names.slice(0, 5).join(", ") : "";
+      return;
+    }
+    var keep = chosen[input.name] = chosen[input.name] || [];
+    var refused = [];
+    Array.prototype.forEach.call(input.files, function (f) {
+      var dup = keep.some(function (k) { return k.name === f.name && k.size === f.size && k.lastModified === f.lastModified; });
+      if (dup) return;
+      var left = maxTotal - totalChosen();
+      if (f.size > left) {
+        refused.push(f.name + " (" + mo(f.size) + ") : dépasserait la limite de " + mo(maxTotal) +
+                     " au total, il reste " + mo(Math.max(left, 0)));
+      } else if (keep.length >= maxFiles) {
+        refused.push(f.name + " : limite de " + maxFiles + " images atteinte");
+      } else {
+        keep.push(f);
+      }
+    });
+    syncInput(input);
+    renderList(input, refused);
+    renderTotal(maxTotal);
+  });
+
+  document.addEventListener("click", function (ev) {
+    var one = ev.target.closest("[data-remove]");
+    var all = ev.target.closest("[data-remove-all]");
+    if (!one && !all) return;
+    var name = (one || all).getAttribute(one ? "data-remove" : "data-remove-all");
+    var input = document.querySelector("input[type=file][name='" + name + "']");
+    if (!input || !chosen[name]) return;
+    if (one) chosen[name].splice(parseInt(one.getAttribute("data-index"), 10), 1);
+    else chosen[name] = [];
+    syncInput(input);
+    renderList(input, []);
+    renderTotal(parseInt(input.getAttribute("data-max-total"), 10) || Infinity);
+    input.focus();            // le focus ne se perd pas quand le bouton disparaît
   });
 
   // Le focus quitte le menu « Le projet » (Tab) : on le referme.

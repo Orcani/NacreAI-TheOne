@@ -74,14 +74,14 @@
         </div>
         <div class="stack" style="flex: 1 1 280px">
           <div class="row between">
-            <span class="muted">Confiance {{ ui.info("Trait vertical : seuil d'abstention, fixé en validation. En dessous, l'outil répond « Indéterminé ».") }}</span>
+            <span class="muted">Confiance {{ ui.info("Trait vertical : seuil d'abstention, fixé à l'avance. En dessous, l'outil répond « Indéterminé ».") }}</span>
             <span class="display" style="font-size: 42px">{{ r.confidence }} %</span>
           </div>
           <div class="gauge" role="meter" aria-label="Confiance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ r.confidence }}">
             <span class="fill-{{ c.css }}" style="width: {{ r.confidence }}%"></span>
             {% if threshold %}<i style="left: {{ threshold }}%" aria-hidden="true"></i>{% endif %}
           </div>
-          <p class="small muted">{{ "Seuil : " ~ threshold ~ " %" if threshold else "Seuil fixé en validation" }}</p>
+          <p class="small muted">{{ "Seuil d'abstention : " ~ threshold ~ " %, fixé à l'avance" if threshold else "Seuil d'abstention fixé à l'avance" }}</p>
         </div>
       </div>
       {% if r.level is not none %}
@@ -91,6 +91,9 @@
         <span class="pill{% if loop.index <= r.level %} ok{% endif %}">{{ "✓" if loop.index <= r.level else "–" }} {{ name }}</span>
         {% endfor %}
       </div>
+      {% endif %}
+      {% if r.reason %}
+      <p class="advice">{{ r.reason }}</p>
       {% endif %}
       {% if unsure %}
       <p class="advice">Les analyses ne permettent pas de conclure avec assez de confiance. <strong>Une analyse en laboratoire est recommandée</strong> avant toute décision de restauration.</p>
@@ -122,9 +125,21 @@
 {% endif %}
 
 {# Pourquoi : dépliable #}
-{% if r.curve or r.texture or r.thickness_nm %}
+{% if r.curve or r.texture or r.thickness_nm or r.votes %}
 <details class="card zone" open>
   <summary><h2>Pourquoi cette réponse</h2></summary>
+  {% if r.votes %}
+  {% set nb_biv = r.votes|selectattr("label", "equalto", "bivalve")|list|length %}
+  {% set nb_gas = r.votes|selectattr("label", "equalto", "gasteropode")|list|length %}
+  {% set nb = r.votes|length %}
+  <div class="stack" style="gap: 8px">
+    <p><strong>Vote des images micro</strong> {{ ui.info("Chaque image est classée seule ; le verdict est la moyenne de leurs probabilités.") }}</p>
+    <p>Sur {{ nb }} image{{ "s" if nb > 1 }} : <span class="biv">{{ nb_biv }} pench{{ "ent" if nb_biv > 1 else "e" }} bivalve</span>, <span class="gas">{{ nb_gas }} pench{{ "ent" if nb_gas > 1 else "e" }} gastéropode</span>.</p>
+    <div class="bar split" aria-hidden="true"><span class="fill-biv" style="width: {{ (nb_biv / nb * 100)|round(1) }}%"></span><span class="fill-gas" style="width: {{ (nb_gas / nb * 100)|round(1) }}%"></span></div>
+    {% if not (r.curve or r.texture or r.thickness_nm) %}<a href="/pourquoi?{{ q }}">Voir le détail image par image</a>{% endif %}
+  </div>
+  {% endif %}
+  {% if r.curve or r.texture or r.thickness_nm %}
   <div class="row" style="align-items: flex-start; gap: 24px">
     {% if r.curve %}
     <figure class="stack" style="flex: 2 1 420px; margin: 0">
@@ -135,7 +150,7 @@
     <div class="stack" style="flex: 1 1 240px; gap: 16px">
       {% if r.texture %}
       <div class="advice stack" style="gap: 6px">
-        <p><strong>Motif des tablettes</strong> <span class="muted">· micro</span></p>
+        <p><strong>Motif des tablettes</strong> <span class="muted">· micro, Fourier{% if r.spectrum %} (descriptif){% endif %}</span></p>
         <p class="muted">{{ r.texture }}</p>
       </div>
       {% endif %}
@@ -148,6 +163,7 @@
       <a href="/pourquoi?{{ q }}">Voir l'explication complète</a>
     </div>
   </div>
+  {% endif %}
 </details>
 {% endif %}
 
