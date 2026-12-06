@@ -126,11 +126,11 @@ def test_sante(monkeypatch, tmp_path):
 # --- Branchement du modèle : un faux src.predict remplace celui de l'équipe IA ---
 
 COMPLET = {
-    "verdict": "gasteropode", "confidence": 0.734 * 100, "individu": "lot13_ind1", "level": 1,
+    "verdict": "gasteropode", "confidence": 0.734 * 100, "individu": "ref_06", "level": 1,
     "micro": {"label": "gasteropode", "p": 80}, "macro": {"label": "bivalve", "p": 55},
     "curve": [47, 51, 50, 50, 44, 41, 33, 29, 22, 21], "texture": "Colonnes de tablettes",
     "thickness_nm": 470, "coherence": {"pitch_um": 1.1, "predicted_deg": 30, "observed_deg": 31, "ok": True},
-    "similar": [{"id": "lot13_ind2", "cls": "gasteropode", "d": "0,10"}],
+    "similar": [{"id": "ref_07", "cls": "gasteropode", "d": "0,10"}],
 }
 
 
@@ -167,7 +167,7 @@ def test_vraie_prediction_parcours_complet(monkeypatch, tmp_path):
     assert "valeurs affichées sont fictives" not in page
     assert "Bivalves (moyenne)" not in page            # pas de courbe de référence inventée
     # Image déposée : « Votre échantillon », jamais l'individu renvoyé par le modèle.
-    assert "Votre échantillon" in page and "individu lot13_ind1" not in page
+    assert "Votre échantillon" in page and "individu ref_06" not in page
     assert "Images micro : 2" in page and "Images macro : 1" in page
     rid = url.split("id=")[1]
     pourquoi = client.get(f"/pourquoi?id={rid}").text
@@ -220,7 +220,7 @@ def test_modele_sans_src_predict(monkeypatch, tmp_path):
 def test_exemple_demo_affiche_individu(monkeypatch, tmp_path):
     client = make_client(monkeypatch, tmp_path, demo=True)
     page = client.get("/resultat?exemple=indetermine").text
-    assert "Exemple préchargé · individu lot09_ind2" in page
+    assert "Exemple préchargé · individu ref_11" in page
     assert "analyse en laboratoire recommandée" in page
     assert 'class="ring faint"' in page                # contour atténué quand l'outil s'abstient
 
@@ -368,12 +368,12 @@ def test_raison_voisins_et_energie_affiches(monkeypatch, tmp_path):
         "verdict": "indetermine", "confidence": 55, "level": 0, "threshold": 70.0,
         "reason": "Les images sont trop différentes des images micro d'entraînement.",
         "votes": [{"label": "bivalve", "p": 55, "ood": True}],
-        "similar": [{"id": "lot01_ind1", "cls": "bivalve", "d": "0,12"}],
+        "similar": [{"id": "ref_15", "cls": "bivalve", "d": "0,12"}],
         "energy": "0,02 Wh · 1 mgCO₂e (estimation CodeCarbon)", "energy_wh": 0.02})
     url = deposer(client, micro=1).headers["HX-Redirect"]
     page = client.get(url).text
     assert "trop différentes des images micro" in page
-    assert "lot01_ind1" in page and "estimation CodeCarbon" in page
+    assert "ref_15" in page and "estimation CodeCarbon" in page
     pourquoi = client.get(url.replace("/resultat", "/pourquoi")).text
     assert "Écartée" in pourquoi and "les plus ressemblants" in pourquoi
 
@@ -385,10 +385,13 @@ def test_images_toutes_hors_domaine_affichage_coherent(monkeypatch, tmp_path):
         "reason": "Les images sont trop différentes des images micro d'entraînement.",
         "micro": {"label": "gasteropode", "p": 94},
         "votes": [{"label": "gasteropode", "p": 94, "ood": True}, {"label": "gasteropode", "p": 93, "ood": True}]})
-    page = client.get(deposer(client, micro=2).headers["HX-Redirect"]).text
+    url = deposer(client, micro=2).headers["HX-Redirect"]
+    page = client.get(url).text
     assert "Images non reconnues" in page and "Sous le seuil de confiance" not in page
     assert "Avis de chaque analyse" not in page
     assert "Écartées 2" in page and "Gastéropode 0" in page
+    assert 'font-size: 42px">—</span>' in page and 'aria-valuenow="0"' in page   # pas de « 94 % » trompeur
+    assert "Moyenne 94 %" not in client.get(url.replace("/resultat", "/pourquoi")).text
 
 
 def test_autre_grossissement_averti_sans_rejet(monkeypatch, tmp_path):

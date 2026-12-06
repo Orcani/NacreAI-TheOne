@@ -91,10 +91,12 @@
         <div class="stack" style="flex: 1 1 280px">
           <div class="row between">
             <span class="muted">Confiance {{ ui.info("Trait vertical : seuil d'abstention, fixé à l'avance. En dessous : « Indéterminé ».") }}</span>
-            <span class="display" style="font-size: 42px">{{ r.confidence }} %</span>
+            {# Toutes les images écartées : la probabilité du classifieur sur du hors-domaine n'a pas de sens. #}
+            <span class="display" style="font-size: 42px">{{ "—" if ood_all else r.confidence ~ " %" }}</span>
           </div>
-          <div class="gauge" role="meter" aria-label="Confiance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ r.confidence }}">
-            <span class="fill-{{ c.css }}" style="width: {{ r.confidence }}%"></span>
+          {% set conf = 0 if ood_all else r.confidence %}
+          <div class="gauge" role="meter" aria-label="Confiance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ conf }}">
+            <span class="fill-{{ c.css }}" style="width: {{ conf }}%"></span>
             {% if threshold %}<i style="left: {{ threshold }}%" aria-hidden="true"></i>{% endif %}
           </div>
           <p class="small muted">{{ "Seuil : " ~ threshold ~ " %" if threshold else "Seuil fixé à l'avance" }}</p>

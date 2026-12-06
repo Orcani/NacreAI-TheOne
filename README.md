@@ -84,8 +84,8 @@ Captures de l'application en mode réel. Le résultat ci-dessous a été obtenu 
 | ![Page d'accueil](docs/captures/accueil.jpg) | ![Page Identifier : deux zones de dépôt, micro et macro](docs/captures/identifier.jpg) |
 | **Résultat : verdict, confiance, seuil** | **Résultat : vote des images, texture, énergie** |
 | ![Résultat : Indéterminé, images non reconnues](docs/captures/resultat.jpg) | ![Pourquoi cette réponse : 2 images écartées, texture, énergie](docs/captures/resultat-pourquoi.jpg) |
-
-<p align="center"><img src="docs/captures/pourquoi.jpg" alt="Page Pourquoi : vote de chaque image et spectre de Fourier" width="720"><br><em>Page « Pourquoi » : probabilité de chaque image (ici écartées) et spectre de Fourier.</em></p>
+| **Pourquoi : probabilité de chaque image, spectre de Fourier** | **Sobriété : énergie mesurée par étape et par composant** |
+| ![Page Pourquoi : vote de chaque image et spectre de Fourier](docs/captures/pourquoi.jpg) | ![Page Sobriété : 0,246 Wh pour l'extraction, 0,99 mWh par prédiction](docs/captures/sobriete.jpg) |
 
 ## Installation et lancement
 

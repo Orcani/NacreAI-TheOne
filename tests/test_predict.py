@@ -74,7 +74,7 @@ def _fake(monkeypatch, X, bundle):
 
 
 OOD = {"centres": np.array([[-1.0, 0.0], [1.0, 0.0]]), "seuil_distance": 2.0}
-VOISINS = {"ids": ["lot01_ind1", "lot02_ind1", "lot03_ind1"], "classes": ["Bivalve", "Gastéropode", "Bivalve"],
+VOISINS = {"ids": ["ref_15", "ref_16", "ref_01"], "classes": ["Bivalve", "Gastéropode", "Bivalve"],
            "vecteurs": np.array([[-1.0, 0.1], [1.0, 0.0], [-1.0, -0.5]])}
 
 
@@ -86,7 +86,7 @@ def test_hors_domaine_distance():
 
 def test_voisins_les_plus_proches():
     sim = nearest(np.array([[-1.0, 0.1]]), _bundle(voisins=VOISINS), k=2)
-    assert [s["id"] for s in sim] == ["lot01_ind1", "lot03_ind1"]
+    assert [s["id"] for s in sim] == ["ref_15", "ref_01"]
     assert sim[0]["cls"] == "bivalve" and sim[0]["d"] == "0,00"
     assert nearest(np.array([[-1.0, 0.1]]), _bundle()) == []
 
@@ -97,7 +97,7 @@ def test_predict_ecarte_les_images_hors_domaine(monkeypatch):
     assert r["verdict"] == "bivalve" and r["confidence"] == 90.0   # seule l'image 1 compte
     assert [v["ood"] for v in r["votes"]] == [False, True]
     assert "1 image sur 2 écartée" in r["reason"]
-    assert r["similar"][0]["id"] == "lot01_ind1"
+    assert r["similar"][0]["id"] == "ref_15"
 
 
 def test_predict_toutes_hors_domaine_abstention(monkeypatch):

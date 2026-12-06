@@ -32,7 +32,7 @@
     </li>
     {% endfor %}
   </ul>
-  {% if r.threshold %}<p class="small muted">Moyenne {{ r.confidence }} % · seuil {{ r.threshold }} %</p>{% endif %}
+  {% if r.threshold and r.votes|rejectattr("ood")|list %}<p class="small muted">Moyenne {{ r.confidence }} % · seuil {{ r.threshold }} %</p>{% endif %}
 </section>
 {% endif %}
 
