@@ -249,7 +249,7 @@ NacreAI/
 ├── app/                 Application web du rendu (pages, gabarits, CSS, JS)
 ├── src/                 Prédiction (predict.py), texture (texture.py), énergie, métriques
 ├── models/              Classifieur micro livré (model_micro.joblib)
-├── experiments/         Scripts d'expériences : exploration, classification micro et macro, CIELAB
+├── experiments/         Scripts d'expériences : exploration, classe et ordre (micro, macro), CIELAB, explicabilité
 ├── tests/               Tests de l'application et de la prédiction (pytest)
 ├── docs/                Méthode, sécurité, impact environnemental, charte graphique, captures
 ├── notebooks/           Exploration dans JupyterLab

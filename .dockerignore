@@ -2,6 +2,7 @@
 data/
 outputs/
 dataset_etudiants/
+dataset_jury/
 notebooks/.ipynb_checkpoints/
 .git/
 .env

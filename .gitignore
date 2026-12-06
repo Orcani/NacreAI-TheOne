@@ -57,6 +57,7 @@ requirements.lock.tmp
 # --- Expériences de Hadjira ---------------------------------------------------
 # Son dossier local de données du challenge : jamais dans Git
 dataset_etudiants/
+dataset_jury/
 .venv311/
 # Résultats dérivés des données
 experiments/results*/
