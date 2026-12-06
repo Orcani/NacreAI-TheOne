@@ -21,7 +21,7 @@ PAGES := / /identifier /pourquoi /donnees /performances /sobriete /methode /equi
          /supervision.json /static/css/nacre.css /static/vendor/htmx.min.js
 
 .PHONY: all clean fclean re help build up down logs ps lab lint format test smoke nonroot \
-        check licences audit scan hooks energie-essai
+        check licences audit scan hooks energie energie-essai
 
 # --- Cycle complet ---------------------------------------------------------------
 
@@ -89,6 +89,10 @@ nonroot: ## Vérifier que l'app ne tourne pas en root
 check: all ## Alias de all (ce que fait la CI)
 
 # --- Licences et sécurité --------------------------------------------------------
+
+energie: ## Mesurer l'énergie des 3 étapes (images synthétiques) et la livrer avec le code
+	docker compose run --rm -T pipeline python -m src.energy_bench
+	cp outputs/energy.json models/energy.json
 
 energie-essai: ## Essai de la mesure CodeCarbon sur un calcul factice (n'écrit pas dans outputs/)
 	docker compose run --rm -T pipeline python -m src.energy --essai

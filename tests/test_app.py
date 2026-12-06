@@ -76,7 +76,7 @@ def test_depot_image_illisible(monkeypatch, tmp_path):
     client = make_client(monkeypatch, tmp_path, demo=True)
     r = client.post("/identifier", files={"micro": ("abime.tif", b"pas une image", "image/tiff")})
     assert "abime.tif" in r.text
-    assert "format non lu" in r.text  # la raison est donnée, fichier par fichier
+    assert "format non lu" in r.text  # la raison est donnée, fichier par fichie
 
 
 def test_depot_trop_lourd_au_total(monkeypatch, tmp_path):
@@ -417,3 +417,14 @@ def test_sans_autre_grossissement_pas_d_avertissement(monkeypatch, tmp_path):
     client = with_model(monkeypatch, tmp_path, lambda micro, macro: {"verdict": "bivalve", "confidence": 90})
     page = client.get(deposer(client, micro=1).headers["HX-Redirect"]).text
     assert "autre grossissement" not in page
+
+
+def test_energie_livree_utilisee_si_pas_de_mesure_locale(monkeypatch, tmp_path):
+    """Sans outputs/energy.json, la page Sobriété affiche la mesure livrée (models/energy.json)."""
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "energy.json").write_text(json.dumps({"steps": [
+        {"name": "Extraction des caractéristiques", "wh": "0,246 Wh", "detail": "0,01 gCO₂e"},
+        {"name": "Entraînement", "wh": "0,0027 mWh", "detail": "0,00011 mgCO₂e"},
+        {"name": "Une prédiction", "wh": "0,99 mWh", "detail": "Moyenne sur 10"}]}), encoding="utf-8")
+    page = make_client(monkeypatch, tmp_path, demo=False).get("/sobriete").text
+    assert "0,246 Wh" in page and "0,99 mWh" in page and "Moyenne sur 10" in page

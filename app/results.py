@@ -33,8 +33,8 @@ except ZoneInfoNotFoundError:
     PARIS = None
 
 
-def _read_json(name: str) -> dict[str, Any] | None:
-    path = OUTPUTS_DIR / name
+def _read_json(name: str, folder: Path | None = None) -> dict[str, Any] | None:
+    path = (folder or OUTPUTS_DIR) / name
     if not path.is_file():
         return None
     try:
@@ -53,7 +53,8 @@ def metrics() -> dict[str, Any] | None:
 
 
 def energy() -> dict[str, Any] | None:
-    return _read_json("energy.json")
+    """Mesure du pipeline (outputs/) si elle existe, sinon celle livrée avec le code (models/)."""
+    return _read_json("energy.json") or _read_json("energy.json", MODELS_DIR)
 
 
 def model_path() -> Path | None:

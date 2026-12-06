@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="frontend/public/brand/nacreai-mark.png" alt="Logo NacreAI" width="132">
+  <img src="app/static/img/logo-nacre.png" alt="Logo NacreAI" width="96">
 </p>
 
 <h1 align="center">NACREAI</h1>
@@ -69,7 +69,8 @@ L'unité d'analyse est l'**individu** (un coquillage) : toutes ses images resten
 | ✅ Disponible | Mode démonstration | Toute l'interface avec des valeurs fictives, signalées par un bandeau (`NACRE_DEMO=1`) |
 | ✅ Disponible | Refus des images hors sujet | Une image plus éloignée des images d'entraînement que 99 % d'entre elles est écartée ; si toutes le sont, réponse « Images non reconnues » |
 | ✅ Disponible | Coquillages de référence les plus proches | Les 3 coquillages d'entraînement (sur 28) qui ressemblent le plus à l'échantillon, avec leur classe |
-| 🟡 Partiel | Pages Données, Performances, Sobriété | Prêtes ; se remplissent quand le pipeline écrit ses fichiers dans `outputs/` ; sinon état vide |
+| ✅ Disponible | Page Sobriété : énergie par étape | Mesurée avec CodeCarbon (extraction, entraînement, une prédiction, détail par composant), livrée dans `models/energy.json` ; `make energie` la refait |
+| 🟡 Partiel | Pages Données, Performances | Prêtes ; se remplissent quand le pipeline écrit ses fichiers dans `outputs/` ; sinon état vide |
 | ⏳ À venir | Classification par les images macro | Pas de classifieur : trop peu de coquillages photographiés en macro |
 | ⏳ À venir | Courbe couleur selon l'angle, épaisseur des tablettes | Calcul CIELAB prototypé dans `experiments/step3_macro_cielab.py`, pas encore dans l'application |
 | ⏳ À venir | Niveau taxonomique plus fin (ordre, famille) | Effectifs trop faibles : plusieurs ordres n'ont qu'un seul individu |
@@ -145,6 +146,7 @@ Les conteneurs s'arrêtent. Aucune image déposée n'a été enregistrée. Les p
 | `make test` / `make lint` / `make smoke` | Tests avec couverture / style (ruff) / chaque page répond |
 | `make lab` | JupyterLab sur <http://127.0.0.1:8888> (jeton : variable `JUPYTER_TOKEN`) |
 | `make licences` / `make audit` | Inventaire des licences / vulnérabilités connues des dépendances |
+| `make energie` | Mesure l'énergie des trois étapes (images synthétiques, jamais les données) et la livre dans `models/energy.json` |
 | `make energie-essai` | Essai de la mesure CodeCarbon sur un calcul factice |
 | `make clean` / `make fclean` / `make re` | Nettoyer / tout supprimer / tout reconstruire |
 | `make help` | Toutes les cibles |
@@ -214,7 +216,15 @@ La performance se mesure **par individu** : validation croisée à 5 plis sur le
 
 - **Confidentialité** : l'analyse est locale. Les images restent en mémoire le temps du calcul, ne sont jamais écrites sur disque ni envoyées. Le seul accès réseau est le téléchargement des poids de DINOv2 depuis Hugging Face, la première fois.
 - **Coût** : aucune API payante, aucun GPU. Tout tourne sur un processeur ordinaire.
-- **Sobriété** : un petit réseau figé (22 M de paramètres) plutôt qu'un grand réseau réentraîné. Une prédiction sur 2 images consomme de l'ordre de **0,002 à 0,003 Wh** sur notre poste.
+- **Sobriété** : un petit réseau figé (22 M de paramètres) plutôt qu'un grand réseau réentraîné. Mesures CodeCarbon sur notre poste (`make energie`) :
+
+  | Étape | Énergie | Détail |
+  |---|---|---|
+  | Extraction des caractéristiques (332 images) | 0,246 Wh | environ 29 s |
+  | Entraînement (régression logistique) | 0,0027 mWh | moins de 0,1 s |
+  | Une prédiction (une image) | 0,99 mWh | DINOv2 84 %, texture Fourier 16 %, classifieur < 1 % |
+
+  Les mesures se font sur des images synthétiques de même taille : le calcul ne dépend que de la taille des entrées, et les données du challenge ne sortent jamais du poste.
 - **Énergie, à dire honnêtement** : sous WSL et Docker, il n'y a pas de capteur d'énergie lisible. CodeCarbon **estime** donc la consommation (puissance nominale du processeur × charge du processus, plus un forfait mémoire), puis applique l'intensité carbone de l'électricité française. Mode hors ligne : rien n'est envoyé.
 
 ## Architecture technique
