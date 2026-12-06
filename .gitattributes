@@ -1,0 +1,16 @@
+# Normalize line endings: the project is edited from both Windows and WSL/Linux.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF.
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary assets.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tif binary
+*.tiff binary
+*.xlsx binary
+*.ico binary

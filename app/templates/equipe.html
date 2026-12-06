@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}L'équipe The One{% endblock %}
+{% block content %}
+{#- Noms fictifs, modifiables ici : nom, rôle, parcours, part du projet, couleurs de la perle. -#}
+{% set membres = [
+  ("Nacre Rose", "Intelligence artificielle", "Master en intelligence artificielle, en alternance.", "modèles et validation", "#F2C4D6, #F6D8C2, #F2C4D6, #D4C8F0, #F2C4D6"),
+  ("Nacre Bleu", "Intelligence artificielle · représente l'équipe", "École d'ingénieur, spécialité intelligence artificielle, en alternance.", "modèles et validation", "#BFD8F2, #D4C8F0, #BFD8F2, #BFE8DA, #BFD8F2"),
+  ("Nacre Vert", "DevSecOps · rapporteuse", "DevSecOps : sécurité, déploiement et automatisation.", "infrastructure, application et rendu", "#BFE8DA, #BFD8F2, #BFE8DA, #F6D8C2, #BFE8DA"),
+] %}
+
+<section class="card zone">
+  <div class="row" style="align-items: center; gap: 32px">
+    <div class="stack" style="flex: 1 1 420px">
+      <p class="kicker">Le projet</p>
+      <h1>L'équipe The One</h1>
+      <p>Savoir d'où vient une nacre, c'est connaître l'histoire d'un matériau qui traverse les siècles : marqueteries, instruments, bijoux, objets de musée.</p>
+      <p class="muted">Aujourd'hui, on l'identifie à l'œil ou par un prélèvement qui abîme l'objet. NacreAI lit sa microstructure au microscope et indique si elle vient d'un bivalve ou d'un gastéropode. Quand les indices ne suffisent pas, il le dit.</p>
+      <p>Notre ambition : une identification <strong>non invasive</strong>, <strong>fiable</strong> et <strong>sobre</strong>, au service de l'innovation comme de la préservation du patrimoine culturel.</p>
+    </div>
+    <div class="nacre" aria-hidden="true" style="flex: 0 0 auto; width: 180px; height: 180px; margin: 0 auto; border-radius: 50% 50% 46% 54% / 56% 50% 50% 44%"></div>
+  </div>
+</section>
+
+<section class="stack" aria-labelledby="membres-t">
+  <h2 id="membres-t">Trois personnes, trois regards</h2>
+  <div class="grid3">
+    {% for nom, role, parcours, part, couleurs in membres %}
+    <article class="card zone">
+      <div class="row" style="flex-wrap: nowrap; gap: 14px">
+        <span aria-hidden="true" style="width: 56px; height: 56px; border-radius: 50%; flex: none; background: radial-gradient(circle at 30% 25%, rgba(255,255,255,.7), transparent 45%), conic-gradient(from 140deg, {{ couleurs }})"></span>
+        <div>
+          <h3>{{ nom }}</h3>
+          <p class="small muted">{{ role }}</p>
+        </div>
+      </div>
+      <p>{{ parcours }}</p>
+      <p class="small muted">Côté projet : {{ part }}</p>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card" aria-labelledby="eng-t">
+  <h2 id="eng-t">Nos engagements</h2>
+  <div class="grid3">
+    <p><strong>Données protégées</strong><br><span class="muted">Les images du challenge ne quittent jamais nos machines, ni Git, ni l'image Docker.</span></p>
+    <p><strong>Logiciels libres</strong><br><span class="muted">Chaque dépendance est sous une licence approuvée par l'OSI.</span></p>
+    <p><strong>Calcul sobre et mesuré</strong><br><span class="muted">Modèles figés, CPU seul, énergie mesurée à chaque étape.</span></p>
+  </div>
+</section>
+{% endblock %}

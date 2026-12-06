@@ -1,0 +1,39 @@
+# Licences a verifier : toutes doivent etre approuvees par l'OSI (regle du challenge)
+# torch / torchvision : installes a part dans le Dockerfile (version CPU)
+
+# Donnees
+numpy
+pandas
+pyarrow          # fichiers .parquet du contrat d'interface
+openpyxl         # lecture de Dataset_nacre.xlsx
+
+# Images et physique
+scikit-image     # Fourier, Gabor, LBP, GLCM, conversion CIELAB
+scipy            # ajustement du modele inverse
+tmm              # matrices de transfert, licence MIT
+
+# Modeles
+scikit-learn     # regression logistique, LeaveOneGroupOut
+transformers     # DINOv2 (Apache 2.0)
+umap-learn       # exploration non supervisee
+
+# Sobriete
+codecarbon       # licence MIT
+
+# Application web (FastAPI + Jinja2 + HTMX, HTMX servi en fichier statique)
+fastapi          # MIT
+uvicorn          # BSD-3, serveur
+jinja2           # BSD-3, gabarits HTML
+python-multipart # Apache-2.0, depot d'images (formulaires)
+
+# Exploration et tests
+matplotlib
+jupyterlab
+pytest           # MIT
+pytest-cov       # MIT, couverture des tests
+ruff             # MIT, controle du style
+pip-licenses     # MIT, inventaire des licences (regle OSI du challenge)
+
+# Apres une modification de ce fichier : ajouter la version figee (paquet==version)
+# dans requirements.lock, puis make check.
+# L'image s'installe depuis requirements.lock, pas depuis ce fichier.

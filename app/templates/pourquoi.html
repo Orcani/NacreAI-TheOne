@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Pourquoi{% endblock %}
+{% block content %}
+<header class="stack">
+  <p class="kicker">Explicabilité</p>
+  {% if r %}
+  <h1>Pourquoi « {{ classes[r.verdict].label }} »{% if r.individu %} pour {{ r.individu }}{% endif %}</h1>
+  <a href="/resultat?{{ q }}">← Retour au résultat</a>
+  {% else %}
+  <h1>Pourquoi</h1>
+  {% endif %}
+</header>
+
+{% if not r %}
+{{ ui.empty("Aucune identification à expliquer", "Lance une identification : son explication apparaîtra ici.", "/identifier", "Identifier une nacre") }}
+{% else %}
+{# Chaque section s'affiche si le modèle a fourni sa donnée ; la numérotation suit. #}
+{% set ns = namespace(n=0) %}
+{% set coh = r.coherence %}
+
+{% if r.votes %}{% set ns.n = ns.n + 1 %}
+<section class="card zone">
+  <h2>{{ ns.n }}. Le vote de chaque image {{ ui.info("DINOv2 (réseau figé) décrit l'image ; une régression logistique entraînée sur nos coquillages donne la probabilité.") }}</h2>
+  <p class="muted">Le verdict est la moyenne : une image qui se trompe pèse peu.</p>
+  <ul class="votes">
+    {% for v in r.votes %}
+    {% set vc = classes[v.label] %}
+    <li class="stack" style="gap: 4px">
+      <div class="row between"><span class="filelist-name">{{ v.name or "Image " ~ loop.index }}</span><span class="{{ 'muted' if v.ood else vc.css }}">{% if v.ood %}Écartée, hors domaine · {% elif v.mag %}⚠ {{ v.mag }}, non validé · {% endif %}{{ vc.mark }} {{ vc.label }} · {{ v.p }} %</span></div>
+      <div class="bar"><span class="fill-{{ 'neu' if v.ood else vc.css }}" style="width: {{ v.p }}%"></span></div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if r.threshold and r.votes|rejectattr("ood")|list %}<p class="small muted">Moyenne {{ r.confidence }} % · seuil {{ r.threshold }} %</p>{% endif %}
+</section>
+{% endif %}
+
+{% if r.similar %}{% set ns.n = ns.n + 1 %}
+<section class="card zone">
+  <h2>{{ ns.n }}. Les coquillages les plus ressemblants {{ ui.info("Comparaison avec la description moyenne de chaque coquillage d'entraînement.") }}</h2>
+  <p class="muted">Écart 0 = identique.</p>
+  <ul class="votes">
+    {% for s in r.similar %}{% set sc = classes[s.cls] %}
+    <li class="row between"><strong>{{ s.id }}</strong><span class="{{ sc.css }}">{{ sc.mark }} {{ sc.label }}{% if s.d %} · écart {{ s.d }}{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if r.curve %}{% set ns.n = ns.n + 1 %}
+<section class="card zone">
+  <h2>{{ ns.n }}. La couleur selon l'angle d'éclairage</h2>
+  {{ ui.curve_chart(sample=r.curve, ref=r.curve_ref, bands=demo) }}{# largeur de bande fixe (±5) : illustrative, démo seulement #}
+  <p>{% if demo %}{% if r.verdict == "bivalve" %}La couleur reste vive aux petits angles puis baisse vite, comme chez les bivalves.{% elif r.verdict == "gasteropode" %}La couleur reste stable jusqu'à 30° avant de baisser, comme chez les gastéropodes.{% else %}La courbe passe entre les deux groupes : elle ne tranche pas.{% endif %}{% elif r.curve_ref %}Courbe de l'échantillon comparée à la moyenne de chaque classe.{% else %}Courbe de l'échantillon.{% endif %}
+    {{ ui.info("Les images sont ramenées à la même exposition avant comparaison (luminosité ∝ t / N²).") }}</p>
+</section>
+{% endif %}
+
+{% if r.texture or coh.pitch_um is not none %}{% set ns.n = ns.n + 1 %}
+<section class="card zone">
+  <h2>{{ ns.n }}. La texture</h2>
+  <div class="row" style="align-items: flex-start; gap: 24px">
+    {% if r.spectrum %}
+    <figure class="stack" style="margin: 0; gap: 4px">
+      <img src="{{ r.spectrum }}" width="180" height="180" alt="Spectre de Fourier de la première image micro" style="border-radius: 8px">
+      <figcaption class="small muted">Spectre de Fourier, 1re image</figcaption>
+    </figure>
+    {% else %}
+    <div class="thumb" aria-hidden="true" style="width: 180px; height: 180px; background: repeating-linear-gradient({{ '115deg' if r.verdict == 'bivalve' else '90deg' }}, var(--surf2) 0 6px, var(--line2) 6px 8px)"></div>
+    {% endif %}
+    <div class="stack" style="flex: 1 1 260px">
+      {% if r.texture %}<p>{{ r.texture }}.</p>{% endif %}
+      {% if coh.pitch_um is not none %}<p class="muted">Pas des terrasses mesuré par Fourier : ≈ {{ coh.pitch_um|string|replace(".", ",") }} µm</p>{% endif %}
+      {% if r.spectrum %}
+      <p class="small muted">Centre : grandes structures. Bords : détails fins. Une traînée : motifs parallèles.</p>
+      <p class="small muted">Mesurée, <strong>non utilisée par le modèle</strong>. En pixels : échelle du microscope inconnue.</p>
+      {% else %}
+      <p class="small muted">Aperçu schématique, pas l'image analysée</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% if r.thickness_nm %}{% set ns.n = ns.n + 1 %}
+<section class="card zone">
+  <h2>{{ ns.n }}. L'épaisseur des tablettes</h2>
+  <p class="display" style="font-size: 30px">≈ {{ r.thickness_nm }} nm{% if r.thickness_sd %} ± {{ r.thickness_sd }} nm{% endif %}</p>
+  {% set pos = [[(r.thickness_nm - 200) / 900 * 100, 0]|max, 100]|min|round(1) %}
+  <div class="gauge" aria-hidden="true"><i style="left: {{ pos }}%"></i></div>
+  <div class="row between small muted"><span>200 nm</span><span>1 100 nm</span></div>
+  <p class="muted">Les plages des deux classes se recouvrent : l'épaisseur sert de contrôle, pas de preuve.</p>
+</section>
+{% endif %}
+
+{% if coh.predicted_deg is not none and coh.observed_deg is not none %}{% set ns.n = ns.n + 1 %}
+<section class="card zone">
+  <h2>{{ ns.n }}. Micro et macro sont-ils cohérents ?</h2>
+  <div class="grid3">
+    {% if coh.pitch_um is not none %}<div class="card tight"><p class="small muted">Micro : pas des terrasses</p><p class="display" style="font-size: 24px">{{ coh.pitch_um|string|replace(".", ",") }} µm</p></div>{% endif %}
+    <div class="card tight"><p class="small muted">Physique : reflet prédit vers</p><p class="display" style="font-size: 24px">{{ coh.predicted_deg }}°</p></div>
+    <div class="card tight"><p class="small muted">Macro : pic observé à</p><p class="display" style="font-size: 24px">{{ coh.observed_deg }}°</p></div>
+  </div>
+  {% if coh.ok is not none %}<p><span class="pill{% if coh.ok %} ok{% endif %}">{{ "✓ Cohérent" if coh.ok else "≠ Incohérent" }}</span></p>{% endif %}
+</section>
+{% endif %}
+
+{% if ns.n == 0 %}
+{{ ui.empty("Pas de détail pour cette identification", "Le modèle a donné un verdict et une confiance, sans éléments d'explication.", "/methode", "Voir la méthode") }}
+{% else %}
+<p class="small muted">Une aide à la décision, pas une preuve biologique.</p>
+{% endif %}
+{% endif %}
+{% endblock %}

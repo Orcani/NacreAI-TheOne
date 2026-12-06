@@ -1,0 +1,104 @@
+{
+  "mesures": {
+    "extraction": {
+      "wh": 0.24560785768917784,
+      "co2_g": 0.010177989622639529,
+      "secondes": 29.174685083999066,
+      "n": 1,
+      "cpu_w": 19.78075809696197,
+      "ram_w": 10.0,
+      "date": "2026-12-06T09:10:39"
+    },
+    "entrainement": {
+      "wh": 2.740199998798845e-06,
+      "co2_g": 1.1355388795022413e-07,
+      "secondes": 0.02896073199917737,
+      "n": 1,
+      "cpu_w": 0.0,
+      "ram_w": 10.0,
+      "date": "2026-12-06T09:10:39"
+    },
+    "prediction": {
+      "wh": 0.0009917133380683276,
+      "co2_g": 4.10966007295515e-05,
+      "secondes": 0.12740635270001804,
+      "n": 10,
+      "cpu_w": 60.35859350407684,
+      "ram_w": 10.0,
+      "date": "2026-12-06T09:10:41"
+    }
+  },
+  "steps": [
+    {
+      "name": "Extraction des caractéristiques",
+      "wh": "0,246 Wh",
+      "detail": "0,01 gCO₂e"
+    },
+    {
+      "name": "Entraînement",
+      "wh": "0,0027 mWh",
+      "detail": "0,00011 mgCO₂e"
+    },
+    {
+      "name": "Une prédiction",
+      "wh": "0,99 mWh",
+      "detail": "Moyenne sur 10 · 0,041 mgCO₂e"
+    }
+  ],
+  "methode": "Mesuré avec CodeCarbon sur des images synthétiques de même taille (332 pour l'extraction ; une image par prédiction). Pas de capteur matériel : puissance du processeur estimée, électricité française.",
+  "parties_brutes": [
+    {
+      "name": "DINOv2",
+      "what": "description de l'image (réseau figé)",
+      "wh": 0.0007532461630190772,
+      "co2_g": 3.121452099551056e-05,
+      "secondes": 0.08509908960004395,
+      "n": 10,
+      "cpu_w": 10.912066879478864,
+      "ram_w": 10.0,
+      "date": "2026-12-06T09:10:42"
+    },
+    {
+      "name": "Classifieur et contrôles",
+      "what": "régression logistique, hors domaine, voisins",
+      "wh": 2.2089777758083072e-07,
+      "co2_g": 9.154003902949625e-09,
+      "secondes": 0.000509549500020512,
+      "n": 10,
+      "cpu_w": 0.0,
+      "ram_w": 10.0,
+      "date": "2026-12-06T09:10:42"
+    },
+    {
+      "name": "Texture",
+      "what": "transformée de Fourier 2D (descriptive)",
+      "wh": 0.00014745521165187932,
+      "co2_g": 6.110543970853879e-06,
+      "secondes": 0.037958175699895944,
+      "n": 10,
+      "cpu_w": 1.96843227657053,
+      "ram_w": 10.0,
+      "date": "2026-12-06T09:10:42"
+    }
+  ],
+  "parts": [
+    {
+      "name": "DINOv2",
+      "what": "description de l'image (réseau figé)",
+      "wh": "0,75 mWh",
+      "pct": 84
+    },
+    {
+      "name": "Classifieur et contrôles",
+      "what": "régression logistique, hors domaine, voisins",
+      "wh": "0,00022 mWh",
+      "pct": 0
+    },
+    {
+      "name": "Texture",
+      "what": "transformée de Fourier 2D (descriptive)",
+      "wh": "0,15 mWh",
+      "pct": 16
+    }
+  ]
+}

@@ -1,34 +1,63 @@
-.venv/
-venv/
+# --- Environnement ML (Data Challenge IA Pau 2026) ---------------------------
+
+# Données du challenge : non diffusables, jamais dans Git.
+# Le dossier reste versionné (vide) grâce à .gitkeep.
+data/*
+!data/.gitkeep
+
+# Résultats régénérables (features, modèles, folds, mesures CodeCarbon)
+outputs/*
+!outputs/.gitkeep
+
+# Secrets (JUPYTER_TOKEN, etc.)
+.env
+.env.*
+!.env.example
+
+# Python et Jupyter
 __pycache__/
 *.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
 *.egg-info/
 .pytest_cache/
 .coverage
+coverage.xml
 htmlcov/
+
+# Poids de modèles (téléchargés dans le volume model-cache, jamais dans Git)
+*.pt
+*.pth
+*.onnx
+*.joblib
+*.pkl
+*.safetensors
+# Exception : le classifieur micro livré (116 Ko : moyennes, écarts-types, coefficients, vecteurs moyens,
+# aucune image ni nom de fichier), pour que le jury puisse tester l'IA.
+!models/model_micro.joblib
+
+# CodeCarbon écrit emissions.csv dans le dossier courant par défaut
+emissions.csv
+
+# --- Ancienne application (backend FastAPI / frontend React) -----------------
 node_modules/
 frontend/dist/
 frontend/coverage/
 *.tsbuildinfo
-.env
-.env.*
-!.env.example
-data/raw/
-data/processed/
-data/manifests/
-data/reports/
-artifacts/models/
-artifacts/metrics/
-artifacts/figures/
-artifacts/reports/
-artifacts/experiments/
-artifacts/pretrained_experiments/
-artifacts/predictions/
-*.joblib
-*.pkl
-*.pt
-*.onnx
+artifacts/
+
+# --- Système -----------------------------------------------------------------
 *.log
 .DS_Store
 Thumbs.db
+.ruff_cache/
+requirements.lock.tmp
 
+# --- Expériences de Hadjira ---------------------------------------------------
+# Son dossier local de données du challenge : jamais dans Git
+dataset_etudiants/
+dataset_jury/
+.venv311/
+# Résultats dérivés des données
+experiments/results*/

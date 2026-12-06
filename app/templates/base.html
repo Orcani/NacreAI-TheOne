@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr" data-theme="nuit" data-fx="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}NacreAI{% endblock %} · NacreAI</title>
+  <script>
+    // Appliqué avant l'affichage pour éviter un flash de la mauvaise couleur.
+    (function () {
+      var d = document.documentElement, t = null, f = null;
+      d.className += " js";  // les menus repliables ne se replient que si JavaScript tourne
+      try { t = localStorage.getItem("nacre-theme"); f = localStorage.getItem("nacre-fx"); } catch (e) {}
+      if (!t && window.matchMedia("(prefers-color-scheme: light)").matches) t = "jour";
+      if (!f && window.matchMedia("(prefers-reduced-motion: reduce)").matches) f = "off";
+      if (t) d.setAttribute("data-theme", t);
+      if (f) d.setAttribute("data-fx", f);
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/nacre.css') }}?v={{ asset_v }}">
+  {% if htmx %}<script src="{{ url_for('static', path='vendor/htmx.min.js') }}" defer></script>{% endif %}
+  <script src="{{ url_for('static', path='js/app.js') }}?v={{ asset_v }}" defer></script>
+</head>
+<body>
+<a class="skip" href="#contenu">Aller au contenu</a>
+
+<header class="topbar">
+  <a class="brand" href="/" aria-label="NacreAI, retour à l'accueil">
+    <span class="logo nacre" aria-hidden="true"></span>
+    <span class="brand-txt">
+      <span class="brand-name">NacreAI</span>
+      <span class="brand-team">par l'équipe The One</span>
+    </span>
+  </a>
+
+  <a class="btn primary cta" href="/identifier"{% if page == 'identifier' %} aria-current="page"{% endif %}>
+    <span>Identifier<span class="cta-more"> une nacre</span></span>
+    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 9h12M10 4l5 5-5 5"/></svg>
+  </a>
+
+  <button type="button" class="menu-toggle" data-menu-toggle aria-expanded="false" aria-controls="menu-principal" aria-label="Menu">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14"/></svg>
+    <span class="menu-label" aria-hidden="true">Menu</span>
+  </button>
+
+  <div class="topbar-menu" id="menu-principal">
+    <nav class="mainnav" aria-label="Navigation principale">
+      <a class="navlink" href="/"{% if page == 'accueil' %} aria-current="page"{% endif %}>Accueil</a>
+      <div class="dropdown" data-dropdown>
+        <p class="nav-group" aria-hidden="true">Le projet</p>
+        <button type="button" class="navlink{% if page in ('methode', 'equipe') %} current{% endif %}" data-dropdown-toggle aria-expanded="false" aria-controls="menu-projet">
+          Le projet
+          <svg class="chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg>
+        </button>
+        <div class="dropdown-menu" id="menu-projet">
+          {% for key, label, href, sub in nav_projet %}
+          <a href="{{ href }}"{% if key == page %} aria-current="page"{% endif %}>
+            <span class="dd-label">{{ label }}</span>
+            <span class="dd-sub">{{ sub }}</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% for key, label, href in nav %}
+      <a class="navlink" href="{{ href }}"{% if key == page %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+
+    <div class="prefs">
+      <div class="seg-theme" role="group" aria-label="Thème">
+        <button type="button" data-set-theme="nuit" aria-pressed="true">Nuit</button>
+        <button type="button" data-set-theme="jour" aria-pressed="false">Jour</button>
+      </div>
+      <button type="button" class="fx-switch" role="switch" aria-checked="true" data-toggle-fx
+              title="Reflets irisés au survol des cartes. Les couper rend l'écran plus sobre et plus lisible.">
+        <span class="logo nacre small" aria-hidden="true"></span>
+        <span>Effets nacrés</span>
+        <span class="track" aria-hidden="true"><span class="knob"></span></span>
+        <span class="fx-state" data-fx-state>Activés</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="contenu">
+  {% if demo %}<p class="banner" role="note">Démonstration : toutes les valeurs affichées sont fictives. Aucune donnée du challenge n'est utilisée.</p>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="sitefoot">
+  <span>Équipe <strong>The One</strong> · Data Challenge IA Pau 2026</span>
+  <span>Projet ETIS × INP · les images analysées ne quittent pas cette machine</span>
+</footer>
+</body>
+</html>

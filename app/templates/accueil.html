@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Accueil{% endblock %}
+{% block content %}
+<div class="ring">
+  <section class="card zone hero">
+    <div class="hero-text">
+      <p class="kicker">Identification non invasive de la nacre</p>
+      <h1 style="font-size: clamp(32px, 4vw, 46px); max-width: 760px">D'où vient cette nacre, et à quel point peut-on s'y fier ?</h1>
+      <p class="muted" style="font-size: 18px">Bivalve ou gastéropode, à partir d'images au microscope. Et « je ne sais pas » quand c'est le cas.</p>
+      <div class="row" style="padding-top: 6px">
+        <a class="btn primary" href="/identifier">Identifier une nacre →</a>
+        <a class="btn" href="/methode">Voir la méthode</a>
+      </div>
+    </div>
+    <div class="hero-art"><div class="nacre blob" aria-hidden="true"></div></div>
+  </section>
+</div>
+
+<div class="grid3">
+  <section class="card tight zone kpi">
+    <p class="muted">Images</p>
+    {# Sans résumé calculé, on n'affiche pas de total : les chiffres annoncés (982 + 413) ne tombent pas juste avec 1 394. #}
+    <p class="value">{{ "{:,}".format(summary.images).replace(",", " ") if summary and summary.images is number else "—" }}</p>
+    <p class="small muted">{% if summary and summary.micro is number %}{{ summary.micro }} micro · {{ summary.macro }} macro{% else %}Annoncé : 982 micro et 413 macro{% endif %}</p>
+  </section>
+  <section class="card tight zone kpi">
+    <p class="muted">Individus</p>
+    <p class="value">{{ summary.individus if summary and summary.individus is number else "—" }}</p>
+    <p class="small muted">{% if summary and summary.individus is number %}unité d'analyse{% else %}Après import des données{% endif %}</p>
+  </section>
+  <section class="card tight zone kpi">
+    <p class="muted">Classes visées</p>
+    <p class="value">2</p>
+    <p class="small"><span class="biv">■ Bivalve</span> · <span class="gas">▲ Gastéropode</span></p>
+  </section>
+</div>
+
+{% if demo %}
+<section class="stack" aria-labelledby="exemples-t">
+  <h2 id="exemples-t">Essayer avec un exemple préchargé</h2>
+  <div class="grid3">
+    {% for key, title, sub in [
+      ("bivalve", "Réponse confiante, analyses d'accord", "Résultat déjà calculé, affichage immédiat"),
+      ("gasteropode", "Colonnes de tablettes bien visibles", "Résultat déjà calculé, affichage immédiat"),
+      ("indetermine", "Les deux analyses se contredisent", "L'outil s'abstient et explique pourquoi")] %}
+    <a class="card tight zone example" href="/resultat?exemple={{ key }}">
+      <span class="small">{{ ui.cls_tag(key) }}</span>
+      <span class="t">{{ title }}</span>
+      <span class="small muted">{{ sub }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

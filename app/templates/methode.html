@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Méthode{% endblock %}
+{% block content %}
+<header class="stack">
+  <p class="kicker">Maîtrise du sujet</p>
+  <h1>Méthode</h1>
+</header>
+
+<section class="card zone">
+  <h2>La physique en une image</h2>
+  <div class="row" style="align-items: flex-start; gap: 28px">
+    <svg viewBox="0 0 260 170" role="img" aria-label="Lumière réfléchie par un empilement de tablettes" style="flex: 0 0 260px; height: auto">
+      {% for i in range(5) %}
+      <rect x="20" y="{{ 70 + i * 18 }}" width="220" height="12" rx="3" fill="var(--surf2)" stroke="var(--line2)"/>
+      {% endfor %}
+      <line x1="40" y1="10" x2="110" y2="70" stroke="var(--tx)" stroke-width="2"/>
+      {% for c in ["#F2C4D6", "#BFE8DA", "#BFD8F2"] %}
+      <line x1="{{ 110 + loop.index0 * 14 }}" y1="70" x2="{{ 180 + loop.index0 * 14 }}" y2="10" stroke="{{ c }}" stroke-width="2"/>
+      {% endfor %}
+      <text x="20" y="166" fill="var(--tx2)" font-size="12" font-family="Inter, system-ui, sans-serif">tablette ≈ 0,5 µm</text>
+    </svg>
+    <div class="stack" style="flex: 1 1 320px">
+      <p>La nacre empile des tablettes d'aragonite de 200 à 1 100 nm, séparées par de fines couches organiques. Chaque couche renvoie un peu de lumière : les reflets s'additionnent pour certaines couleurs, comme un <abbr title="Empilement de couches qui renforce certaines longueurs d'onde par interférence">réflecteur de Bragg</abbr>.</p>
+      <p class="muted">Les épaisseurs se recouvrent entre bivalves et gastéropodes. La différence se voit surtout de côté : terrasses décalées chez les bivalves, colonnes chez les gastéropodes.</p>
+    </div>
+  </div>
+</section>
+
+<section class="card zone">
+  <h2>Le chemin d'une image jusqu'au verdict</h2>
+  <div class="grid2">
+    {% for name, steps in [("Micro", [("Images 200×200", "plusieurs zones par coquillage"), ("DINOv2 figé", "768 nombres par image"), ("Régression logistique", "probabilité bivalve / gastéropode")]), ("Macro · prévu", [("10 angles, 0° à 90°", "exposition corrigée : luminosité ∝ t / N²"), ("Courbe couleur CIELAB", "une valeur par angle"), ("Modèle optique inversé", "épaisseur des tablettes")])] %}
+    <div class="stack">
+      <p style="font-weight: 600">{{ name }}</p>
+      {% for a, b in steps %}
+      <div class="card tight"><p><strong>{{ a }}</strong></p><p class="small muted">{{ b }}</p></div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="grid2">
+    <div class="card tight"><p><strong>Croisement</strong></p><p class="small muted">Prévu : fusion des deux avis et test de cohérence physique.</p></div>
+    <div class="card tight"><p><strong>Verdict ou « Indéterminé »</strong></p><p class="small muted">Sous 70 % de confiance (seuil fixé à l'avance), ou si les images sont hors domaine : « Indéterminé ».</p></div>
+  </div>
+</section>
+
+<section class="card zone">
+  <h2>Choix des modèles : sobriété d'abord</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Option</th><th scope="col">Taille</th><th scope="col">Décision</th><th scope="col">Pourquoi</th></tr></thead>
+      <tbody>
+        {% for name, size, decision, kept, why in [
+          ("DINOv2 ViT-S/14", "≈ 22 M paramètres", "Retenu", True, "Bonnes descriptions d'images sans réentraînement"),
+          ("ResNet-50", "25,6 M · 4,1 GFLOPs", "Comparé", True, "Référence classique, à départager sur les vraies images"),
+          ("VGG16", "138 M · 15,5 GFLOPs", "Écarté", False, "Bien plus coûteux, sans gain attendu"),
+          ("Réentraîner un réseau complet", "—", "Écarté", False, "Trop peu d'images : sur-apprentissage, énergie gaspillée")] %}
+        <tr><th scope="row">{{ name }}</th><td class="muted">{{ size }}</td><td><span class="pill{% if kept %} ok{% endif %}">{{ decision }}</span></td><td class="muted">{{ why }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="stack">
+  <h2>Impacts en production</h2>
+  <div class="grid2">
+    <div class="card zone"><h3>Effet rebond</h3><p class="muted">Un outil rapide risque d'être lancé plus souvent : le coût de chaque prédiction reste affiché.</p></div>
+    <div class="card zone"><h3>Cycle de vie</h3><p class="muted">Ni GPU ni cloud : le matériel déjà présent suffit, rien de plus à fabriquer.</p></div>
+  </div>
+</section>
+
+<div class="grid3">
+  {% for title, items in [
+    ("Limites", ["28 coquillages en micro : scores fragiles.", "Espèce souvent « Inconnu » : on vise d'abord la classe.", "Surface polie ou vernie : iridescence faussée.", "Pas de preuve biologique, une aide à la décision."]),
+    ("Sources et licences", ["Données du challenge ETIS × INP : non diffusables, jamais dans Git ni dans l'image.", "FastAPI : MIT. Jinja2, Uvicorn : BSD-3. HTMX : 0BSD.", "PyTorch, scikit-learn : BSD-3. DINOv2, transformers : Apache-2.0.", "CodeCarbon : MIT."]),
+    ("V2", ["Descendre à la famille quand les effectifs le permettent.", "Mesure directe de l'angle de diffraction.", "Version hors ligne pour les ateliers.", "Suivi des étiquettes corrigées avec les restaurateurs."])] %}
+  <section class="card tight zone">
+    <h3>{{ title }}</h3>
+    <ul class="small muted" style="margin: 0; padding-left: 18px">{% for i in items %}<li>{{ i }}</li>{% endfor %}</ul>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

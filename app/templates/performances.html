@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Performances{% endblock %}
+
+{# Matrice de confusion N × N : lignes = vraie classe, colonnes = classe prédite. #}
+{% macro matrix(title, cells, r) -%}
+{% set ns = namespace(mx=1) %}{% for row in cells %}{% for v in row %}{% if v > ns.mx %}{% set ns.mx = v %}{% endif %}{% endfor %}{% endfor %}
+<div class="stack">
+  <p style="font-weight: 600">{{ title }}</p>
+  <div class="table-wrap">
+  <table style="text-align: center">
+    <thead><tr><th><span class="sr-only">Vraie classe</span></th>{% for l in r.labels %}<th scope="col">{{ r.marks[loop.index0] }} {{ l }} prédit</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for row in cells %}
+      <tr><th scope="row">{{ r.marks[loop.index0] }} {{ r.labels[loop.index0] }} vrai</th>
+        {# Au-delà de 55 % de menthe, le fond devient clair : texte sombre. Chiffres en gros et gras (contraste 3:1). #}
+        {% for v in row %}{% set k = (12 + 78 * v / ns.mx)|round|int %}<td style="background: color-mix(in srgb, var(--acc) {{ k }}%, transparent); font-size: 19px; font-weight: 700{% if k >= 55 %}; color: var(--on-acc){% endif %}">{{ v }}</td>{% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{%- endmacro %}
+
+{# Barre horizontale pour un score entre 0 et 1. #}
+{% macro scorebar(label, value, best=False, thin=False) -%}
+<div class="stack" style="gap: 6px">
+  <div class="row between{{ ' small' if thin }}"><span style="font-weight: {{ 700 if best else 500 }}">{{ label }}</span><span>{{ value|score }}</span></div>
+  <div class="bar{{ ' thin' if thin }}" role="img" aria-label="{{ label }} : {{ value|score }}"><span class="{{ 'fill-acc' if best }}" style="width: {{ ((value or 0) * 100)|round(1) }}%"></span></div>
+</div>
+{%- endmacro %}
+
+{% block content %}
+<header class="stack">
+  <p class="kicker">Pertinence des modèles</p>
+  <h1>Performances</h1>
+  <p class="muted">Chaque coquillage est testé par un modèle qui ne l'a jamais vu {{ ui.info("Validation croisée groupée par individu (lot_individu) : toutes les images d'un même coquillage restent dans le même pli. Sinon, le modèle reconnaîtrait le coquillage au lieu de sa classe.") }}</p>
+</header>
+
+{% if not p %}
+{{ ui.empty("Pas encore de résultats", "Les scores de validation s'afficheront ici.", "/methode", "Voir la méthode") }}
+{% else %}
+{% set r = p.retained %}
+
+<section class="card zone">
+  <p class="kicker">Tâche évaluée</p>
+  <h2>{{ r.task or r.name }}</h2>
+  <dl class="facts">
+    <dt>Expérience présentée</dt><dd>{{ r.name }}</dd>
+    {% if r.inputs %}<dt>Images utilisées</dt><dd>{{ r.inputs }}</dd>{% endif %}
+    {% if r.model %}<dt>Modèle</dt><dd>{{ r.model }}</dd>{% endif %}
+    {% if r.method or r.n_folds %}<dt>Validation</dt><dd>{{ r.method or "Validation croisée" }}{% if r.n_folds %}, {{ r.n_folds }} plis{% endif %}{% if r.groups %}, groupes {{ r.groups }}{% endif %}</dd>{% endif %}
+    {% if r.ind_by_class %}<dt>Individus</dt><dd>{% for c, n in r.ind_by_class %}{{ ui.cls_tag(c) if c in classes else c|capitalize }} {{ n }}{{ " · " if not loop.last }}{% endfor %}</dd>{% endif %}
+    {% if r.img_by_class %}<dt>Images</dt><dd>{% for c, n in r.img_by_class %}{{ ui.cls_tag(c) if c in classes else c|capitalize }} {{ n }}{{ " · " if not loop.last }}{% endfor %}</dd>{% endif %}
+    {% if r.date %}<dt>Calculé le</dt><dd>{{ r.date|replace("T", " à ") }}</dd>{% endif %}
+  </dl>
+  {% if r.note %}<p class="small muted">{{ r.note }}</p>{% endif %}
+</section>
+
+{% set f1_tip = "Macro-F1 : moyenne du score F1 de chaque classe (1 = parfait). Contrairement au taux de bonnes réponses, elle ne se laisse pas tromper par une classe plus nombreuse." %}
+<div class="grid4">
+  <section class="card tight zone kpi">
+    <p class="muted">Par individu {{ ui.info("Les images d'un coquillage votent, et on compte un verdict par coquillage. C'est l'unité qui compte pour un musée ou un laboratoire. " ~ f1_tip) }}</p>
+    <p class="value">{{ r.ind_f1|score }}</p>
+    <p class="small muted">macro-F1{% if r.ind_total %} · {{ r.ind_correct }} / {{ r.ind_total }} bien classés{% endif %}</p>
+  </section>
+  <section class="card tight zone kpi">
+    <p class="muted">Par image {{ ui.info("Chaque image est jugée seule, sans vote. " ~ f1_tip) }}</p>
+    <p class="value">{{ r.img_f1|score }}</p>
+    <p class="small muted">macro-F1{% if r.img_acc is not none %} · {{ r.img_acc|pct }} de bonnes réponses{% endif %}</p>
+  </section>
+  <section class="card tight zone kpi">
+    <p class="muted">Référence {{ ui.info("Un « modèle » qui répond toujours la classe la plus fréquente, sans regarder l'image. Notre modèle doit faire nettement mieux pour être utile.") }}</p>
+    <p class="value">{{ (r.base_ind_f1 if r.base_ind_f1 is not none else r.base_img_f1)|score }}</p>
+    <p class="small muted">classe majoritaire · macro-F1 {{ "par individu" if r.base_ind_f1 is not none else "par image" }}</p>
+  </section>
+  <section class="card tight zone kpi">
+    <p class="muted">Écart entre plis {{ ui.info("Chaque pli est un groupe de coquillages mis de côté pour le test. Des scores proches d'un pli à l'autre montrent un modèle stable.") }}</p>
+    <p class="value">{% if r.fold_min is not none %}{{ r.fold_min|score }}–{{ r.fold_max|score }}{% else %}—{% endif %}</p>
+    <p class="small muted">macro-F1 par image{% if r.fold_mean is not none %} · moyenne {{ r.fold_mean|score }}{% endif %}</p>
+  </section>
+</div>
+
+<div class="grid2">
+  {% if r.ind_f1 is not none or r.img_f1 is not none %}
+  <section class="card zone">
+    <h2>Gain sur la référence</h2>
+    {% if r.ind_f1 is not none %}{{ scorebar("Notre modèle, par individu", r.ind_f1, best=True) }}{% endif %}
+    {% if r.base_ind_f1 is not none %}{{ scorebar("Référence, par individu", r.base_ind_f1) }}{% endif %}
+    {% if r.img_f1 is not none %}{{ scorebar("Notre modèle, par image", r.img_f1, best=True) }}{% endif %}
+    {% if r.base_img_f1 is not none %}{{ scorebar("Référence, par image", r.base_img_f1) }}{% endif %}
+    {% if r.point_per_individual %}
+    <p class="small muted">À lire avec prudence : {{ r.ind_total }} coquillages seulement, donc un coquillage mal classé fait perdre {{ r.point_per_individual|string|replace(".", ",") }} points de bonnes réponses par individu.{% if r.ties %} {{ r.ties }} égalité(s) au vote, comptée(s) comme erreur.{% endif %}</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if r.folds %}
+  <section class="card zone">
+    <h2>Score par pli {{ ui.info("Macro-F1 par image, calculé sur les seuls coquillages de test de chaque pli.") }}</h2>
+    {% for f in r.folds %}
+    {{ scorebar("Pli " ~ f.fold ~ ((" · " ~ f.individuals ~ " individus") if f.individuals is not none else ""), f.macro_f1, thin=True) }}
+    {% endfor %}
+  </section>
+  {% endif %}
+</div>
+
+{% if r.mat_img or r.mat_ind %}
+<section class="card zone">
+  <h2>Matrices de confusion {{ ui.info("Lignes : vraie classe. Colonnes : classe prédite. La diagonale compte les bonnes réponses.") }}</h2>
+  <div class="grid2">
+    {% if r.mat_ind %}{{ matrix("Par individu (après vote)", r.mat_ind, r) }}{% endif %}
+    {% if r.mat_img %}{{ matrix("Par image", r.mat_img, r) }}{% endif %}
+  </div>
+  {% if r.f1_by_class %}
+  <p class="small muted">F1 par classe, par image : {% for c, v in r.f1_by_class %}{{ ui.cls_tag(c) if c in classes else c|capitalize }} {{ v|score }}{{ " · " if not loop.last }}{% endfor %}</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if r.abst_rate is not none %}
+<section class="card zone">
+  <h2>Abstention {{ ui.info("Sous le seuil de confiance, l'application répond « Indéterminé » au lieu de risquer une erreur.") }}</h2>
+  <p>{% if r.abst_threshold is not none %}Seuil de confiance {{ r.abst_threshold }} % : {% endif %}le modèle s'abstient sur {{ r.abst_rate|pct }} des images{% if r.abst_acc is not none %}, et répond juste sur {{ r.abst_acc|pct }} des autres{% endif %}.</p>
+</section>
+{% endif %}
+
+{% if p.experiments|length > 1 %}
+<section class="card zone">
+  <h2>Toutes les expériences {{ ui.info("Mêmes plis et même validation pour toutes les lignes d'une même tâche : les scores se comparent directement.") }}</h2>
+  <div class="table-wrap">
+  <table>
+    <caption class="sr-only">Comparaison des expériences, macro-F1</caption>
+    <thead><tr>
+      <th scope="col">Expérience</th>{% if p.several_tasks %}<th scope="col">Tâche</th>{% endif %}
+      <th scope="col">Images</th><th scope="col">Modèle</th>
+      <th scope="col">Par individu</th><th scope="col">Par image</th><th scope="col">Référence</th>
+    </tr></thead>
+    <tbody>
+      {% for e in p.experiments %}
+      <tr{% if e is sameas r %} style="font-weight: 600"{% endif %}>
+        <th scope="row" style="font-weight: inherit">{{ e.name }}{% if e is sameas r %} <span class="pill ok">présentée</span>{% endif %}</th>
+        {% if p.several_tasks %}<td>{{ e.task or "—" }}</td>{% endif %}
+        <td>{{ e.inputs or "—" }}</td><td class="small">{{ e.model or "—" }}</td>
+        <td>{{ e.ind_f1|score }}</td><td>{{ e.img_f1|score }}</td>
+        <td class="muted">{{ (e.base_ind_f1 if e.base_ind_f1 is not none else e.base_img_f1)|score }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,40 @@
+{# Petits composants réutilisés par les pages. #}
+
+{% macro info(text) -%}
+<span class="info" tabindex="0" role="note" aria-label="{{ text }}" data-tip="{{ text }}">ⓘ</span>
+{%- endmacro %}
+
+{% macro empty(title, text, link=None, link_label=None) -%}
+<section class="card empty">
+  <div class="dot" aria-hidden="true"></div>
+  <h2>{{ title }}</h2>
+  <p class="muted">{{ text }}</p>
+  {% if link %}<a href="{{ link }}">{{ link_label }}</a>{% endif %}
+</section>
+{%- endmacro %}
+
+{% macro cls_tag(key) -%}
+{% set c = classes.get(key) %}{% if c %}<span class="{{ c.css }}">{{ c.mark }} {{ c.label }}</span>{% else %}{{ key }}{% endif %}
+{%- endmacro %}
+
+{# ref : courbes moyennes par classe ({"bivalve": [...], "gasteropode": [...]}), fournies
+   par le modèle ou par la démo ; jamais inventées ici. #}
+{% macro curve_chart(sample=None, ref=None, bands=False, label="Courbe couleur selon l'angle") -%}
+{% set ref = ref or {} %}
+<svg viewBox="0 0 600 250" role="img" aria-label="{{ label }}" style="width: 100%; height: auto">
+  <g stroke="var(--line)" stroke-width="1">
+    {% for y in [34, 94, 154, 214] %}<line x1="48" y1="{{ y }}" x2="570" y2="{{ y }}"/>{% endfor %}
+  </g>
+  {% if bands %}
+  {% if ref.bivalve %}<polygon points="{{ svg_band(ref.bivalve) }}" fill="var(--biv)" opacity=".16"/>{% endif %}
+  {% if ref.gasteropode %}<polygon points="{{ svg_band(ref.gasteropode) }}" fill="var(--gas)" opacity=".16"/>{% endif %}
+  {% endif %}
+  {% if ref.bivalve %}<polyline points="{{ svg_points(ref.bivalve) }}" fill="none" stroke="var(--biv)" stroke-width="2" stroke-dasharray="7 5"/>{% endif %}
+  {% if ref.gasteropode %}<polyline points="{{ svg_points(ref.gasteropode) }}" fill="none" stroke="var(--gas)" stroke-width="2" stroke-dasharray="2 4"/>{% endif %}
+  {% if sample %}<polyline points="{{ svg_points(sample) }}" fill="none" stroke="var(--tx)" stroke-width="3"/>{% endif %}
+  <g fill="var(--tx2)" font-size="12" font-family="Inter, system-ui, sans-serif">
+    <text x="48" y="238">0°</text><text x="280" y="238">40°</text><text x="560" y="238">90°</text>
+  </g>
+</svg>
+<p class="small muted">{% if sample %}━ Échantillon{% endif %}{% if ref.bivalve %} · <span class="biv">╍ Bivalves (moyenne)</span>{% endif %}{% if ref.gasteropode %} · <span class="gas">··· Gastéropodes (moyenne)</span>{% endif %}</p>
+{%- endmacro %}

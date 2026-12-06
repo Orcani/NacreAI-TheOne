@@ -1,0 +1,33 @@
+{# Réponse au dépôt d'images. Renvoyée seule par HTMX, ou incluse dans identifier.html. #}
+{% import "_macros.html" as ui %}
+{% if state == "vide" %}
+<section class="card" role="alert">
+  <h2>Aucune image reçue</h2>
+  <p class="muted">Ajoute au moins une image micro ou macro.</p>
+</section>
+{% elif state == "trop" %}
+<section class="card" role="alert">
+  <h2>Trop d'images</h2>
+  <p class="muted">Au plus {{ max_files }} images par source.</p>
+</section>
+{% elif state == "trop_lourd" %}
+<section class="card" role="alert">
+  <h2>Images trop lourdes au total</h2>
+  <p class="muted">{% if total %}{{ total }} envoyés, pour{% else %}La{% endif %} une limite de {{ max_total_txt }} par analyse, micro et macro ensemble. Retire des images de la liste et relance.</p>
+</section>
+{% elif state == "illisible" %}
+<section class="card" role="alert">
+  <h2>{{ "Une image n'a pas pu être lue" if unreadable|length == 1 else unreadable|length ~ " images n'ont pas pu être lues" }}</h2>
+  <ul class="muted" style="margin: 0; padding-left: 18px">
+    {% for f in unreadable %}<li><strong style="color: var(--tx)">{{ f.name }}</strong> : {{ f.reason }}</li>{% endfor %}
+  </ul>
+  <p class="muted">Retire {{ "ce fichier" if unreadable|length == 1 else "ces fichiers" }} de la liste (bouton « Retirer ») et relance l'identification.</p>
+</section>
+{% elif state == "erreur" %}
+<section class="card" role="alert">
+  <h2>L'analyse n'a pas abouti</h2>
+  <p class="muted">Le modèle n'a pas pu traiter ces images ou a renvoyé une réponse incomplète. Réessaie avec d'autres images ; le détail technique est dans les journaux du serveur (<code>make logs</code>).</p>
+</section>
+{% elif state == "sans_modele" %}
+{{ ui.empty("Aucun modèle n'est encore prêt", "Disponible une fois les modèles entraînés et validés.", "/donnees", "Voir l'état des données") }}
+{% endif %}

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Données{% endblock %}
+{% block content %}
+<header class="stack">
+  <p class="kicker">Analyse des données</p>
+  <h1>Données</h1>
+</header>
+
+{% if not s %}
+{{ ui.empty("Données pas encore chargées", "Les chiffres du jeu de données s'afficheront ici.") }}
+{% else %}
+
+{# Le résumé vient d'un fichier écrit par le pipeline : chaque bloc vérifie que sa donnée existe. #}
+<div class="grid4">
+  {% for label, value, sub in [
+    ("Images", s.images, (s.micro ~ " micro · " ~ s.macro ~ " macro") if s.micro is number and s.macro is number else ""),
+    ("Individus", s.individus, "unité d'analyse"),
+    ("Bivalves", s.bivalves, "individus"),
+    ("Gastéropodes", s.gasteropodes, "individus")] %}
+  <section class="card tight zone kpi">
+    <p class="muted">{{ label }}</p>
+    <p class="value">{{ "{:,}".format(value).replace(",", " ") if value is number else "—" }}</p>
+    {% if sub %}<p class="small muted">{{ sub }}</p>{% endif %}
+  </section>
+  {% endfor %}
+</div>
+
+{% set levels = s.known_by_level|default([], true)|selectattr("known_pct", "number")|list %}
+{% set umap = s.umap if s.umap is mapping else {} %}
+{% if levels or umap %}
+<div class="grid2">
+  {% if levels %}
+  <section class="card zone">
+    <h2>Part d'« Inconnu » par niveau {{ ui.info("Part des individus dont ce niveau taxonomique est noté « Inconnu ». Plus on descend vers l'espèce, plus elle grandit.") }}</h2>
+    {% for l in levels %}
+    {% set unknown = 100 - l.known_pct %}
+    <div class="row" style="flex-wrap: nowrap">
+      <span style="width: 70px">{{ l.level }}</span>
+      <div class="bar" style="flex: 1" role="img" aria-label="{{ l.level }} : {{ unknown }} % inconnu"><span class="fill-neu" style="width: {{ unknown }}%"></span></div>
+      <span class="muted" style="width: 48px; text-align: right">{{ unknown }} %</span>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% if umap %}
+  <section class="card zone">
+    <h2>Carte des individus {{ ui.info("Projection qui rapproche les individus aux images semblables (méthode UMAP). Un point = un individu.") }}</h2>
+    <svg viewBox="0 0 400 260" role="img" aria-label="Carte des individus, un point par individu" style="width: 100%; height: auto">
+      <rect x="0" y="0" width="400" height="260" rx="10" fill="var(--surf2)"/>
+      {% for key, color, shape in [("bivalve", "var(--biv)", "c"), ("gasteropode", "var(--gas)", "t"), ("inconnu", "var(--neu)", "c")] %}
+        {% for pt in umap.get(key) or [] if pt is sequence and pt|length == 2 %}
+          {% set px = (20 + pt[0] * 360)|round(1) %}{% set py = (20 + pt[1] * 220)|round(1) %}
+          {% if shape == "t" %}<polygon points="{{ px }},{{ py - 5 }} {{ px + 5 }},{{ py + 4 }} {{ px - 5 }},{{ py + 4 }}" fill="{{ color }}"/>
+          {% else %}<circle cx="{{ px }}" cy="{{ py }}" r="4.5" fill="{{ color }}"/>{% endif %}
+        {% endfor %}
+      {% endfor %}
+    </svg>
+    <p class="small"><span class="biv">● Bivalve</span> · <span class="gas">▲ Gastéropode</span> · <span class="neu">● Inconnu</span></p>
+  </section>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if s.doubts %}
+<section class="card zone">
+  <h2>Étiquettes douteuses à vérifier</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Individu</th><th scope="col">Étiquette</th><th scope="col">Ce qu'on observe</th><th scope="col">Signal</th></tr></thead>
+      <tbody>
+        {% for d in s.doubts %}
+        <tr><th scope="row">{{ d.id }}</th><td>{{ d.label }}</td><td class="muted">{{ d.seen }}</td><td><span class="pill">{{ d.why }}</span></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}
