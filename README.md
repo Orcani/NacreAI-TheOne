@@ -104,8 +104,8 @@ Linux et macOS fonctionnent directement. **Sous Windows**, utiliser WSL 2 avec D
 ### 1. Récupérer le projet
 
 ```bash
-git clone https://github.com/kira-mari/NacreAI.git
-cd NacreAI
+git clone https://github.com/Orcani/NacreAI-TheOne.git
+cd NacreAI-TheOne
 ```
 
 ### 2. Configuration
