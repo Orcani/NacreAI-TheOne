@@ -90,6 +90,5 @@ def describe(images: list[bytes]) -> dict[str, Any] | None:
     period = float(np.median([r["period_px"] for r in rows]))
     aniso = float(np.median([r["anisotropy"] for r in rows]))
     force = "forte" if aniso >= 0.6 else "moyenne" if aniso >= 0.3 else "faible"
-    text = (f"Période dominante ≈ {period:.0f} px · motifs orientés vers {rows[0]['angle_deg']}° "
-            f"(orientation {force})")
+    text = f"Période ≈ {period:.0f} px · orientation {rows[0]['angle_deg']}° ({force})"
     return {"texture": text, "spectrum": rows[0].pop("spectrum")}

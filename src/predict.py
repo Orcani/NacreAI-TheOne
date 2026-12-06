@@ -178,14 +178,14 @@ def _compute(micro: list[bytes]) -> dict[str, Any]:
         # Aucune image ne ressemble aux images d'entraînement : on ne conclut pas.
         result = summarize(proba, classes, threshold=101.0)   # 101 % : abstention forcée
         result["threshold"] = THRESHOLD
-        result["reason"] = ("Les images sont trop différentes des images micro d'entraînement "
-                            "(grossissement 200×200) : l'outil ne conclut pas.")
+        result["reason"] = "Images trop différentes de celles d'entraînement : pas de conclusion."
     else:
         result = summarize(proba[~ood], classes)
         result["votes"] = summarize(proba, classes)["votes"]   # toutes les images, dans l'ordre
         if ood.any():
-            result["reason"] = (f"{int(ood.sum())} image(s) sur {len(ood)} trop différente(s) des images "
-                                "d'entraînement, écartée(s) de la moyenne.")
+            n = int(ood.sum())
+            pl = "s" if n > 1 else ""
+            result["reason"] = f"{n} image{pl} sur {len(ood)} écartée{pl} : hors domaine."
     for vote, far in zip(result["votes"], ood, strict=True):
         vote["ood"] = bool(far)
     result["similar"] = nearest(Xs[~ood] if not ood.all() else Xs[:0], bundle)
@@ -210,5 +210,5 @@ def predict(micro: list[bytes], macro: list[bytes]) -> dict[str, Any] | None:
     if m.wh is not None:
         result["energy_wh"] = m.wh
         co2 = f" · {format_g(m.co2_g)}" if m.co2_g is not None else ""
-        result["energy"] = f"{format_wh(m.wh)}{co2} (estimation CodeCarbon)"
+        result["energy"] = f"{format_wh(m.wh)}{co2} (estimé)"
     return result

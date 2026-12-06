@@ -37,7 +37,7 @@ RUN (getent group "${APP_GID}" >/dev/null || groupadd --gid "${APP_GID}" nacreai
 # Le code est monté en volume en développement ; copié pour le livrable final
 COPY --chown=${APP_UID}:${APP_GID} src/ ./src/
 COPY --chown=${APP_UID}:${APP_GID} app/ ./app/
-# Classifieur micro livré (26 Ko) ; les poids DINOv2 se téléchargent au premier usage
+# Classifieur micro livré (116 Ko) ; les poids DINOv2 se téléchargent au premier usage
 COPY --chown=${APP_UID}:${APP_GID} models/ ./models/
 
 USER nacreai

@@ -180,7 +180,7 @@ def test_prediction_minimale(monkeypatch, tmp_path):
     url = deposer(client, micro=1).headers["HX-Redirect"]
     page = client.get(url)
     assert page.status_code == 200
-    assert "91 %" in page.text and "Une seule source (micro)" in page.text
+    assert "91 %" in page.text and "Micro seule" in page.text
     assert "Avis de chaque analyse" not in page.text and "Niveau taxonomique" not in page.text
     pourquoi = client.get(url.replace("/resultat", "/pourquoi"))
     assert pourquoi.status_code == 200 and "Pas de détail" in pourquoi.text
@@ -194,9 +194,9 @@ def test_abstention_affiche_le_seuil_du_modele(monkeypatch, tmp_path):
     page = client.get(deposer(client, micro=1).headers["HX-Redirect"])
     assert page.status_code == 200
     assert "Indéterminé" in page.text and "62 %" in page.text
-    assert "70 %, fixé à l" in page.text  # l'apostrophe est échappée dans le HTML
+    assert "Seuil : 70 %" in page.text
     assert 'style="left: 70%"' in page.text
-    assert "analyse en laboratoire est recommandée" in page.text
+    assert "analyse en laboratoire recommandée" in page.text
 
 
 @pytest.mark.parametrize("predict", [
@@ -221,7 +221,7 @@ def test_exemple_demo_affiche_individu(monkeypatch, tmp_path):
     client = make_client(monkeypatch, tmp_path, demo=True)
     page = client.get("/resultat?exemple=indetermine").text
     assert "Exemple préchargé · individu lot09_ind2" in page
-    assert "analyse en laboratoire est recommandée" in page
+    assert "analyse en laboratoire recommandée" in page
     assert 'class="ring faint"' in page                # contour atténué quand l'outil s'abstient
 
 
@@ -348,10 +348,10 @@ def test_votes_par_image_affiches_avec_les_noms(monkeypatch, tmp_path):
     files = [("micro", (f"zone{i}.png", png_bytes(), "image/png")) for i in (1, 2)]
     url = client.post("/identifier", files=files, headers={"HX-Request": "true"}).headers["HX-Redirect"]
     page = client.get(url).text
-    assert "Vote des images micro" in page and "Sur 2 images" in page
-    assert "1 penche bivalve" in page and "Voir le détail image par image" in page
+    assert "Vote des images" in page and "sur 2" in page
+    assert "Bivalve 1" in page and "Détail par image" in page
     pourquoi = client.get(url.replace("/resultat", "/pourquoi")).text
-    assert "Le vote de chaque image micro" in pourquoi
+    assert "Le vote de chaque image" in pourquoi
     assert "zone1.png" in pourquoi and "zone2.png" in pourquoi and "60 %" in pourquoi
     assert "Pas de détail" not in pourquoi
 
@@ -360,7 +360,7 @@ def test_votes_invalides_ignores(monkeypatch, tmp_path):
     client = with_model(monkeypatch, tmp_path, lambda micro, macro: {
         "verdict": "bivalve", "confidence": 80, "votes": [{"label": "poisson", "p": 90}]})
     page = client.get(deposer(client, micro=1).headers["HX-Redirect"]).text
-    assert "Vote des images micro" not in page
+    assert "Vote des images" not in page
 
 
 def test_raison_voisins_et_energie_affiches(monkeypatch, tmp_path):
@@ -376,3 +376,44 @@ def test_raison_voisins_et_energie_affiches(monkeypatch, tmp_path):
     assert "lot01_ind1" in page and "estimation CodeCarbon" in page
     pourquoi = client.get(url.replace("/resultat", "/pourquoi")).text
     assert "Écartée" in pourquoi and "les plus ressemblants" in pourquoi
+
+
+def test_images_toutes_hors_domaine_affichage_coherent(monkeypatch, tmp_path):
+    """Toutes écartées : « Images non reconnues », pas d'avis micro trompeur, conseil adapté."""
+    client = with_model(monkeypatch, tmp_path, lambda micro, macro: {
+        "verdict": "indetermine", "confidence": 94, "level": 0, "threshold": 70.0,
+        "reason": "Les images sont trop différentes des images micro d'entraînement.",
+        "micro": {"label": "gasteropode", "p": 94},
+        "votes": [{"label": "gasteropode", "p": 94, "ood": True}, {"label": "gasteropode", "p": 93, "ood": True}]})
+    page = client.get(deposer(client, micro=2).headers["HX-Redirect"]).text
+    assert "Images non reconnues" in page and "Sous le seuil de confiance" not in page
+    assert "Avis de chaque analyse" not in page
+    assert "Écartées 2" in page and "Gastéropode 0" in page
+
+
+def test_autre_grossissement_averti_sans_rejet(monkeypatch, tmp_path):
+    """Une image 200x500 ou 200x1500 est analysée et compte, mais elle est signalée avec la raison."""
+    recu = {}
+
+    def predict(micro, macro):
+        recu["n"] = len(micro)
+        return {"verdict": "gasteropode", "confidence": 95, "level": 1, "threshold": 70.0,
+                "votes": [{"label": "gasteropode", "p": 95}] * 3}
+
+    client = with_model(monkeypatch, tmp_path, predict)
+    files = [("micro", (n, png_bytes(), "image/png"))
+             for n in ("zone_200x200.png", "zone_200x500.png", "zone_200X1500.png")]
+    url = client.post("/identifier", files=files, headers={"HX-Request": "true"}).headers["HX-Redirect"]
+    assert recu["n"] == 3                                   # rien n'est rejeté
+    page = client.get(url).text
+    assert "2 images sur 3 à un autre grossissement que 200×200" in page
+    assert "zone_200x500.png · 200×500" in page and "zone_200X1500.png · 200×1500" in page
+    assert "zone_200x200.png ·" not in page
+    pourquoi = client.get(url.replace("/resultat", "/pourquoi")).text
+    assert pourquoi.count("non validé") == 2
+
+
+def test_sans_autre_grossissement_pas_d_avertissement(monkeypatch, tmp_path):
+    client = with_model(monkeypatch, tmp_path, lambda micro, macro: {"verdict": "bivalve", "confidence": 90})
+    page = client.get(deposer(client, micro=1).headers["HX-Redirect"]).text
+    assert "autre grossissement" not in page

@@ -29,6 +29,7 @@ import importlib
 import io
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -53,6 +54,9 @@ log = logging.getLogger("nacreai")
 
 MAX_FILES = 100                   # par source (un coquillage macro compte environ 80 images)
 MAX_TOTAL_BYTES = 1024**3         # 1 Go par analyse, micro et macro ensemble (images gardées en mémoire)
+# Grossissement lu dans le nom du fichier (ex. « …_200x500… ») : le modèle est entraîné sur 200×200.
+# Les autres grossissements restent analysés, avec un avertissement (résultat non validé).
+OTHER_MAGNIFICATION = re.compile(r"200\s*[x×]\s*(500|1500)(?!\d)", re.IGNORECASE)
 MAX_RESULTS = 50                  # résultats gardés en mémoire (jamais les images)
 
 
@@ -328,6 +332,12 @@ async def analyser(request: Request):
         if len(r["votes"]) == len(names["micro"]):   # un vote par image micro, dans l'ordre d'envoi
             for vote, name in zip(r["votes"], names["micro"], strict=True):
                 vote["name"] = name
+        # Avertissement, sans rejet : images micro dont le nom indique un autre grossissement.
+        r["other_mag"] = [{"name": n, "mag": "200×" + m.group(1)} for n in names["micro"]
+                          if (m := OTHER_MAGNIFICATION.search(n or ""))]
+        mags = {d["name"]: d["mag"] for d in r["other_mag"]}
+        for vote in r["votes"]:
+            vote["mag"] = mags.get(vote.get("name"))
         url = f"/resultat?id={_remember(r)}"
 
     if htmx:

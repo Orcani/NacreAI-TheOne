@@ -33,7 +33,7 @@ htmlcov/
 *.joblib
 *.pkl
 *.safetensors
-# Exception : le classifieur micro livré (26 Ko : moyennes, écarts-types et coefficients,
+# Exception : le classifieur micro livré (116 Ko : moyennes, écarts-types, coefficients, vecteurs moyens,
 # aucune image ni nom de fichier), pour que le jury puisse tester l'IA.
 !models/model_micro.joblib
 

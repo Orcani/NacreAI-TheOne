@@ -37,6 +37,6 @@ def test_bruit_peu_oriente():
 
 def test_describe_texte_et_vignette():
     d = describe([stripes(20), stripes(24)])
-    assert d["texture"].startswith("Période dominante ≈ ")
+    assert d["texture"].startswith("Période ≈ ")
     assert d["spectrum"].startswith("data:image/png;base64,")
     assert describe([]) is None

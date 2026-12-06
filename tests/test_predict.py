@@ -96,7 +96,7 @@ def test_predict_ecarte_les_images_hors_domaine(monkeypatch):
     r = predict(micro=[b"a", b"b"], macro=[])
     assert r["verdict"] == "bivalve" and r["confidence"] == 90.0   # seule l'image 1 compte
     assert [v["ood"] for v in r["votes"]] == [False, True]
-    assert "1 image(s) sur 2" in r["reason"]
+    assert "1 image sur 2 écartée" in r["reason"]
     assert r["similar"][0]["id"] == "lot01_ind1"
 
 

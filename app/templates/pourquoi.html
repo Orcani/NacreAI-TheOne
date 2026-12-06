@@ -21,25 +21,25 @@
 
 {% if r.votes %}{% set ns.n = ns.n + 1 %}
 <section class="card zone">
-  <h2>{{ ns.n }}. Le vote de chaque image micro</h2>
-  <p class="muted">DINOv2, un réseau figé (non réentraîné), décrit chaque image par 768 nombres. Une régression logistique, entraînée sur nos coquillages, en tire une probabilité. Le verdict est la moyenne des images : une image isolée qui se trompe pèse peu.</p>
+  <h2>{{ ns.n }}. Le vote de chaque image {{ ui.info("DINOv2 (réseau figé) décrit l'image ; une régression logistique entraînée sur nos coquillages donne la probabilité.") }}</h2>
+  <p class="muted">Le verdict est la moyenne : une image qui se trompe pèse peu.</p>
   <ul class="votes">
     {% for v in r.votes %}
     {% set vc = classes[v.label] %}
     <li class="stack" style="gap: 4px">
-      <div class="row between"><span class="filelist-name">{{ v.name or "Image " ~ loop.index }}</span><span class="{{ 'muted' if v.ood else vc.css }}">{% if v.ood %}Écartée : trop différente des images d'entraînement · {% endif %}{{ vc.mark }} {{ vc.label }} · {{ v.p }} %</span></div>
-      <div class="bar"><span class="fill-{{ vc.css }}" style="width: {{ v.p }}%"></span></div>
+      <div class="row between"><span class="filelist-name">{{ v.name or "Image " ~ loop.index }}</span><span class="{{ 'muted' if v.ood else vc.css }}">{% if v.ood %}Écartée, hors domaine · {% elif v.mag %}⚠ {{ v.mag }}, non validé · {% endif %}{{ vc.mark }} {{ vc.label }} · {{ v.p }} %</span></div>
+      <div class="bar"><span class="fill-{{ 'neu' if v.ood else vc.css }}" style="width: {{ v.p }}%"></span></div>
     </li>
     {% endfor %}
   </ul>
-  {% if r.threshold %}<p class="small muted">Moyenne : {{ r.confidence }} % ; seuil d'abstention : {{ r.threshold }} %, fixé à l'avance.</p>{% endif %}
+  {% if r.threshold %}<p class="small muted">Moyenne {{ r.confidence }} % · seuil {{ r.threshold }} %</p>{% endif %}
 </section>
 {% endif %}
 
 {% if r.similar %}{% set ns.n = ns.n + 1 %}
 <section class="card zone">
-  <h2>{{ ns.n }}. Les coquillages d'entraînement les plus ressemblants</h2>
-  <p class="muted">Même description DINOv2, comparée au vecteur moyen de chaque coquillage connu. Écart : 0 = même direction ; plus il est petit, plus ils se ressemblent.</p>
+  <h2>{{ ns.n }}. Les coquillages les plus ressemblants {{ ui.info("Comparaison avec la description moyenne de chaque coquillage d'entraînement.") }}</h2>
+  <p class="muted">Écart 0 = identique.</p>
   <ul class="votes">
     {% for s in r.similar %}{% set sc = classes[s.cls] %}
     <li class="row between"><strong>{{ s.id }}</strong><span class="{{ sc.css }}">{{ sc.mark }} {{ sc.label }}{% if s.d %} · écart {{ s.d }}{% endif %}</span></li>
@@ -59,7 +59,7 @@
 
 {% if r.texture or coh.pitch_um is not none %}{% set ns.n = ns.n + 1 %}
 <section class="card zone">
-  <h2>{{ ns.n }}. Le motif des tablettes au microscope</h2>
+  <h2>{{ ns.n }}. La texture</h2>
   <div class="row" style="align-items: flex-start; gap: 24px">
     {% if r.spectrum %}
     <figure class="stack" style="margin: 0; gap: 4px">
@@ -73,8 +73,8 @@
       {% if r.texture %}<p>{{ r.texture }}.</p>{% endif %}
       {% if coh.pitch_um is not none %}<p class="muted">Pas des terrasses mesuré par Fourier : ≈ {{ coh.pitch_um|string|replace(".", ",") }} µm</p>{% endif %}
       {% if r.spectrum %}
-      <p class="small muted">Lecture : chaque point du spectre est un motif qui se répète ; près du centre, les grandes structures ; vers les bords, les détails fins. Une traînée dans une direction signale des motifs parallèles (perpendiculaires à la traînée).</p>
-      <p class="small muted">Description mesurée, <strong>non utilisée par le modèle</strong>. Pas de conversion en µm : il faudrait la taille d'un pixel au grossissement du microscope.</p>
+      <p class="small muted">Centre : grandes structures. Bords : détails fins. Une traînée : motifs parallèles.</p>
+      <p class="small muted">Mesurée, <strong>non utilisée par le modèle</strong>. En pixels : échelle du microscope inconnue.</p>
       {% else %}
       <p class="small muted">Aperçu schématique, pas l'image analysée</p>
       {% endif %}
@@ -109,7 +109,7 @@
 {% if ns.n == 0 %}
 {{ ui.empty("Pas de détail pour cette identification", "Le modèle a donné un verdict et une confiance, sans éléments d'explication.", "/methode", "Voir la méthode") }}
 {% else %}
-<p class="small muted">Ces explications décrivent ce que le modèle a utilisé, pas une preuve biologique.</p>
+<p class="small muted">Une aide à la décision, pas une preuve biologique.</p>
 {% endif %}
 {% endif %}
 {% endblock %}

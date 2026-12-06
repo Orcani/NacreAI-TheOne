@@ -39,7 +39,7 @@
 </header>
 
 {% if not p %}
-{{ ui.empty("Pas encore de résultats", "Cette page se remplit quand la validation a écrit outputs/metrics.json (voir src/metrics.py).", "/methode", "Voir la méthode") }}
+{{ ui.empty("Pas encore de résultats", "Les scores de validation s'afficheront ici.", "/methode", "Voir la méthode") }}
 {% else %}
 {% set r = p.retained %}
 

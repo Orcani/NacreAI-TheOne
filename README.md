@@ -5,247 +5,371 @@
 <h1 align="center">NACREAI</h1>
 
 <p align="center">
-  <strong>Identifier l'origine biologique de la nacre par imagerie non invasive.</strong><br>
-  Data Challenge IA Pau 2026 · sujet ETIS / Institut national du patrimoine
+  <strong>Bivalve ou gastéropode ? Identifier l'origine biologique d'une nacre à partir d'images, sans l'abîmer.</strong><br>
+  Data Challenge IA Pau 2026 · sujet ETIS / Institut national du patrimoine · équipe The One
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-7ED4C1?style=flat-square"></a>
-  <img alt="Python 3.11 et 3.12" src="https://img.shields.io/badge/python-3.11%20%7C%203.12-3776AB?style=flat-square&logo=python&logoColor=white">
-  <img alt="Docker" src="https://img.shields.io/badge/docker-compose-2496ED?style=flat-square&logo=docker&logoColor=white">
-  <img alt="État : en construction" src="https://img.shields.io/badge/%C3%A9tat-en%20construction-64748B?style=flat-square">
+  <img alt="Python 3.11" src="https://img.shields.io/badge/python-3.11-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="Docker Compose" src="https://img.shields.io/badge/docker-compose-2496ED?style=flat-square&logo=docker&logoColor=white">
+  <img alt="État : prototype fonctionnel" src="https://img.shields.io/badge/%C3%A9tat-prototype%20fonctionnel-64748B?style=flat-square">
 </p>
 
-> **Aucune donnée du challenge n'est dans ce dépôt**, et aucun résultat n'est encore annoncé. Les images et `Dataset_nacre.xlsx` ne sont pas diffusables : ils restent sur la machine de chacun, dans `data/`, ignoré par Git et par Docker. Tant que le pipeline n'a pas produit de résultats, l'application affiche des états vides (ou des valeurs fictives signalées par un bandeau en mode démo).
+> **Aucune donnée du challenge n'est dans ce dépôt.** Les images et le descripteur Excel ne sont pas diffusables : ils restent sur la machine de chacun, dans des dossiers ignorés par Git et par Docker. Le dépôt contient le code, et un petit classifieur entraîné (116 Ko de coefficients et de vecteurs moyens, sans aucune image).
 
-## Le sujet en bref
+## Sommaire
 
-La nacre tapisse l'intérieur de certaines coquilles. On la trouve dans de nombreux objets patrimoniaux, mais son origine biologique s'identifie aujourd'hui surtout à l'œil, avec beaucoup d'incertitude. Le défi : **dire si une nacre vient d'un bivalve ou d'un gastéropode**, puis plus finement si possible, à partir de deux types d'images :
+1. [Présentation](#présentation)
+2. [Contexte et problématique](#contexte-et-problématique)
+3. [Fonctionnalités](#fonctionnalités)
+4. [Aperçu](#aperçu)
+5. [Installation et lancement](#installation-et-lancement)
+6. [Guide d'utilisation](#guide-dutilisation)
+7. [L'IA dans NacreAI](#lia-dans-nacreai)
+8. [Architecture technique](#architecture-technique)
+9. [Configuration](#configuration)
+10. [Mettre à jour le modèle](#mettre-à-jour-le-modèle)
+11. [Limites et perspectives](#limites-et-perspectives)
+12. [Équipe](#équipe)
+13. [Sources et licences](#sources-et-licences)
 
-- **micro** : la microstructure au microscope, plusieurs zones par pièce, chacune à trois grossissements (200×200, 200×500, 200×1500) ;
-- **macro** (« réflectance ») : l'iridescence photographiée sous 10 angles d'éclairage (0 à 90°), avec plusieurs temps d'exposition par angle.
+## Présentation
 
-Vocabulaire du sujet : un **individu** est un coquillage, un **lot** un groupe d'individus, une **pièce** un fragment d'un individu, une **zone** un endroit précis d'une pièce. L'unité d'analyse est l'individu : toutes ses images restent ensemble, soit en entraînement, soit en test.
+NacreAI est une application web locale : on dépose les images au microscope d'un objet en nacre, l'outil indique s'il vient d'un **bivalve** (huître perlière, moule…) ou d'un **gastéropode** (ormeau, troque…), avec sa confiance, et explique sur quoi il s'appuie. **Quand les indices ne suffisent pas, il répond « Indéterminé »** plutôt que de deviner.
 
-## Ce que contient le dépôt
+- **Pour qui** : les restaurateurs et conservateurs du patrimoine, et les chercheurs qui étudient la nacre (projet NACCCRE / IRIS porté par ETIS et l'INP).
+- **Objectif** : remplacer, quand c'est possible, un prélèvement destructif ou un avis à l'œil par une identification non invasive, fiable et sobre.
+- **Principe** : tout tourne sur la machine de l'utilisateur ; les images ne sont ni envoyées ni enregistrées.
 
-Le dépôt réunit deux interfaces construites en parallèle. **Le choix de celle qui sera présentée au jury reste à faire en équipe.**
+## Contexte et problématique
 
-| Dossier | Contenu | État |
+La nacre tapisse l'intérieur de certaines coquilles. On la trouve dans des marqueteries, des instruments, des bijoux et des objets de musée. Connaître son origine aide à dater, restaurer et authentifier ces objets, mais aujourd'hui cette identification se fait surtout à l'œil, avec beaucoup d'incertitude, ou par un prélèvement qui abîme l'objet.
+
+La nacre est un empilement de tablettes d'aragonite (200 à 1 100 nm d'épaisseur) séparées par de fines couches organiques. Les épaisseurs se recouvrent entre bivalves et gastéropodes ; la différence est surtout dans l'**organisation latérale** des tablettes : en colonnes chez les gastéropodes, en terrasses décalées chez les bivalves. C'est cette microstructure que l'on voit au microscope.
+
+Le challenge fournit deux types d'images :
+
+- **micro** : la microstructure au microscope, plusieurs zones par pièce, à trois grossissements (200×200, 200×500, 200×1500) ;
+- **macro** : l'iridescence photographiée sous 10 angles d'éclairage (0 à 90°), avec plusieurs temps d'exposition.
+
+L'unité d'analyse est l'**individu** (un coquillage) : toutes ses images restent ensemble, soit en entraînement, soit en test, pour ne pas surestimer la performance.
+
+## Fonctionnalités
+
+| | Fonctionnalité | Détail |
 | --- | --- | --- |
-| `app/` | Application web du rendu : FastAPI + Jinja2 + HTMX, pages Identifier, Résultat, Pourquoi, Données, Performances, Sobriété, Méthode | Interface complète ; lit les résultats dans `outputs/`, pas encore de vraie prédiction |
-| `src/` | Pipeline d'analyse attendu par `app/` (extraction, entraînement, `predict.py`) | Vide pour l'instant |
-| `backend/` | Paquet Python `nacreai` : import de `Dataset_nacre.xlsx`, audit d'images, descripteurs (couleur, texture, fréquence), validation groupée par individu, API FastAPI | Implémenté et testé sur données synthétiques |
-| `frontend/` | Interface React + TypeScript reliée à `backend/` | Pages Vue d'ensemble, Données, Laboratoire, Expériences ; 4 pages encore vides |
-| `experiments/` | Scripts en ligne de commande : import du classeur, audit, modèles de référence | Prêts, pas encore lancés sur les vraies données |
-| `tests/` | Tests de `app/` | 23 tests |
-| `notebooks/` | Exploration dans JupyterLab | Vide |
-| `docs/` | Architecture, méthode, sécurité, impact environnemental, [audit du dépôt](docs/AUDIT.md) | |
-| `data/` | Données du challenge, **locales uniquement** (montées en lecture seule dans Docker) | Ignoré par Git et Docker |
-| `outputs/` | Résultats du pipeline lus par `app/` | Ignoré par Git et Docker |
+| ✅ Disponible | Identification bivalve / gastéropode | À partir d'une ou plusieurs images micro au grossissement 200×200 |
+| ✅ Disponible | Confiance et abstention | Jauge de confiance ; sous **70 %** (seuil fixé à l'avance), réponse « Indéterminé » et conseil d'analyse en laboratoire |
+| ✅ Disponible | Vote de chaque image | Le verdict est la moyenne des images ; la page « Pourquoi » montre la probabilité de chacune |
+| ✅ Disponible | Texture par transformée de Fourier 2D | Période dominante (en pixels), orientation des motifs, spectre de la première image ; description, **non utilisée par le modèle** |
+| ✅ Disponible | Énergie de chaque prédiction | Estimée par CodeCarbon (Wh et gCO₂e, électricité française) et affichée sous le résultat |
+| ✅ Disponible | Avertissement de grossissement | Les images 200×500 et 200×1500 sont analysées mais signalées, avec la liste des fichiers et la raison |
+| ✅ Disponible | Dépôt d'images maîtrisé | Jusqu'à 1 Go au total et 100 images par source ; liste des fichiers avec bouton « Retirer » ; raison affichée pour chaque fichier refusé |
+| ✅ Disponible | Mode démonstration | Toute l'interface avec des valeurs fictives, signalées par un bandeau (`NACRE_DEMO=1`) |
+| ✅ Disponible | Refus des images hors sujet | Une image plus éloignée des images d'entraînement que 99 % d'entre elles est écartée ; si toutes le sont, réponse « Images non reconnues » |
+| ✅ Disponible | Coquillages de référence les plus proches | Les 3 coquillages d'entraînement (sur 28) qui ressemblent le plus à l'échantillon, avec leur classe |
+| 🟡 Partiel | Pages Données, Performances, Sobriété | Prêtes ; se remplissent quand le pipeline écrit ses fichiers dans `outputs/` ; sinon état vide |
+| ⏳ À venir | Classification par les images macro | Pas de classifieur : trop peu de coquillages photographiés en macro |
+| ⏳ À venir | Courbe couleur selon l'angle, épaisseur des tablettes | Calcul CIELAB prototypé dans `experiments/step3_macro_cielab.py`, pas encore dans l'application |
+| ⏳ À venir | Niveau taxonomique plus fin (ordre, famille) | Effectifs trop faibles : plusieurs ordres n'ont qu'un seul individu |
 
-## Démarrage rapide (application `app/`)
+## Aperçu
 
-Prérequis : Docker et `make` (Linux, macOS ou WSL). Rien d'autre à installer : tout tourne dans un conteneur, avec les versions figées dans `requirements.lock`.
+Captures de l'application en mode réel. Le résultat ci-dessous a été obtenu sur **deux images de test synthétiques** (du bruit, pas de la nacre) : l'outil les reconnaît comme trop différentes des images d'entraînement et **refuse de conclure**, au lieu d'inventer une réponse.
+
+| Accueil | Dépôt des images |
+| --- | --- |
+| ![Page d'accueil](docs/captures/accueil.jpg) | ![Page Identifier : deux zones de dépôt, micro et macro](docs/captures/identifier.jpg) |
+| **Résultat : verdict, confiance, seuil** | **Résultat : vote des images, texture, énergie** |
+| ![Résultat : Indéterminé, images non reconnues](docs/captures/resultat.jpg) | ![Pourquoi cette réponse : 2 images écartées, texture, énergie](docs/captures/resultat-pourquoi.jpg) |
+
+<p align="center"><img src="docs/captures/pourquoi.jpg" alt="Page Pourquoi : vote de chaque image et spectre de Fourier" width="720"><br><em>Page « Pourquoi » : probabilité de chaque image (ici écartées) et spectre de Fourier.</em></p>
+
+## Installation et lancement
+
+### Prérequis
+
+| Outil | Version testée | Utilité |
+| --- | --- | --- |
+| Git | toute version récente | Récupérer le projet |
+| Docker avec Docker Compose v2 | Docker 29, Compose 5 | Construire et lancer l'application dans un conteneur |
+| make | GNU Make | Enchaîner les commandes (`make`) |
+| Connexion internet | la première fois | Télécharger les dépendances et les poids de DINOv2 (environ 90 Mo) |
+| Espace disque | environ 4 Go | Image Docker (3,6 Go, PyTorch CPU compris) |
+
+Linux et macOS fonctionnent directement. **Sous Windows**, utiliser WSL 2 avec Docker Desktop, et lancer les commandes dans le terminal Ubuntu. Aucun GPU n'est nécessaire.
+
+### 1. Récupérer le projet
+
+```bash
+git clone https://github.com/kira-mari/NacreAI.git
+cd NacreAI
+```
+
+### 2. Configuration
+
+**Rien à configurer pour l'application** : aucun fichier `.env`, aucune clé d'API. Les réglages possibles sont décrits dans [Configuration](#configuration). Le fichier `.env.example` ne concerne que l'ancien prototype `backend/` + `frontend/`.
+
+### 3. Démarrer
 
 ```bash
 make
 ```
 
-Cette commande construit l'image, contrôle le style, lance les tests, démarre l'application sur <http://127.0.0.1:8000> et vérifie que chaque page répond. Par défaut, l'application utilise le **vrai modèle** : déposez une ou plusieurs images micro (grossissement 200×200) sur la page Identifier pour obtenir un verdict bivalve / gastéropode.
+Cette commande construit l'image, contrôle le style du code, lance les tests, démarre l'application et vérifie que chaque page répond. Elle se termine par `OK : app prête sur http://127.0.0.1:8000`.
 
-- Le classifieur micro est livré avec le code (`models/model_micro.joblib`, 26 Ko : moyennes, écarts-types et coefficients d'une régression logistique, aucune image ni nom de fichier) et copié dans l'image Docker.
-- Les poids de DINOv2 ViT-S/14 (`facebook/dinov2-small`, licence Apache 2.0, environ 90 Mo) se téléchargent depuis Hugging Face à la première analyse, puis restent dans le volume `model-cache` : il faut une connexion internet la première fois, et cette première analyse prend une quinzaine de secondes.
-- Sous **70 % de confiance** (seuil fixé à l'avance), l'outil répond « Indéterminé » et recommande une analyse en laboratoire.
-- Seule la branche micro décide : la macro n'a pas de classifieur (trop peu de coquillages photographiés).
-- Ce que montre un résultat réel :
-  - le vote de chaque image (page Pourquoi) ;
-  - la texture mesurée par transformée de Fourier 2D (période dominante en pixels, orientation, spectre), présentée comme une description que le modèle n'utilise pas ;
-  - l'énergie de la prédiction, estimée par CodeCarbon : il n'y a pas de capteur matériel sous WSL ou Docker.
-- Si le modèle contient les centres des classes et un vecteur moyen par coquillage d'entraînement, l'app écarte aussi les images trop différentes des images d'entraînement et affiche les 3 coquillages les plus proches.
+Pour seulement démarrer l'application, sans les contrôles : `make up`.
 
-Pour la démonstration de l'interface avec des valeurs fictives (bandeau sur chaque page) :
+### 4. Ouvrir l'application
+
+**<http://127.0.0.1:8000>** · aucun identifiant. Le port n'est ouvert que sur la machine locale.
+
+Au démarrage, l'application précharge DINOv2 en arrière-plan : comptez une quinzaine de secondes (plus, la toute première fois, le temps du téléchargement) avant que la première analyse soit rapide. Ensuite, une analyse prend environ 3 secondes, dont l'essentiel pour la mesure d'énergie.
+
+### 5. Arrêter
+
+```bash
+make down
+```
+
+Les conteneurs s'arrêtent. Aucune image déposée n'a été enregistrée. Les poids de DINOv2 restent dans le volume Docker `model-cache`, pour ne pas les retélécharger ; `make fclean` supprime l'image et ce volume.
+
+### Autres commandes
+
+| Commande | Effet |
+| --- | --- |
+| `make` ou `make all` | Construire, contrôler le style, tester, démarrer l'app et vérifier chaque page |
+| `make up` / `make down` | Démarrer (et attendre que l'app soit prête) / arrêter |
+| `make logs` / `make ps` | Suivre les journaux / état des conteneurs |
+| `make test` / `make lint` / `make smoke` | Tests avec couverture / style (ruff) / chaque page répond |
+| `make lab` | JupyterLab sur <http://127.0.0.1:8888> (jeton : variable `JUPYTER_TOKEN`) |
+| `make licences` / `make audit` | Inventaire des licences / vulnérabilités connues des dépendances |
+| `make energie-essai` | Essai de la mesure CodeCarbon sur un calcul factice |
+| `make clean` / `make fclean` / `make re` | Nettoyer / tout supprimer / tout reconstruire |
+| `make help` | Toutes les cibles |
+
+## Guide d'utilisation
+
+1. Cliquer sur **« Identifier une nacre »**.
+2. Dans **Images micro**, choisir une ou plusieurs images d'un **même coquillage**, au grossissement **200×200** (TIFF, PNG ou JPEG). On peut ajouter des images en plusieurs fois et retirer chacune avant l'envoi.
+3. Cliquer sur **« Lancer l'identification »**.
+4. Lire le résultat :
+   - le **verdict** (Bivalve ■, Gastéropode ▲ ou Indéterminé ●) et la **confiance** ; le trait vertical sur la jauge est le seuil de 70 % ;
+   - si des images ne ressemblent à aucune image d'entraînement, elles sont écartées et l'outil le dit ;
+   - **Pourquoi cette réponse** : combien d'images penchent de chaque côté, et la texture mesurée ;
+   - les **coquillages de référence les plus proches** ;
+   - en bas, l'**énergie** consommée par cette prédiction.
+5. **« Voir l'explication complète »** ouvre la page *Pourquoi* : la probabilité de chaque image et le spectre de Fourier.
+
+Les images macro sont acceptées mais pas encore utilisées pour décider : l'application le signale.
+
+**Mode démonstration** : pour présenter toute l'interface prévue (courbe couleur, épaisseur, cohérence micro / macro, coquillages proches) avec des **valeurs fictives**, signalées par un bandeau sur chaque page :
 
 ```bash
 NACRE_DEMO=1 docker compose up -d app
 ```
 
-| Commande | Effet |
+Revenir au mode réel : `docker compose up -d app`.
+
+## L'IA dans NacreAI
+
+### Le modèle
+
+| Élément | Choix | Pourquoi |
+| --- | --- | --- |
+| Extraction | **DINOv2 ViT-S/14** (`facebook/dinov2-small`, Meta AI, licence Apache 2.0), **figé** | Réseau pré-entraîné sans étiquettes, qui décrit bien les textures ; on ne le réentraîne pas : trop peu de données |
+| Description d'une image | Jeton CLS + moyenne des jetons de patchs = 768 nombres | Résume l'image entière et ses détails locaux |
+| Classifieur | Standardisation + **régression logistique** (scikit-learn) | Peu de paramètres, rapide, probabilités interprétables, robuste avec peu d'exemples |
+| Contrôle hors domaine | Distance de chaque image au centre de la classe la plus proche ; au-delà de la distance de 99 % des images d'entraînement, l'image est écartée | Le classifieur ne connaît que deux classes : sans ce contrôle, n'importe quelle image recevrait un verdict |
+| Décision | Moyenne des probabilités des images retenues ; « Indéterminé » sous 70 % | Une image isolée qui se trompe pèse peu ; l'outil ne force pas une réponse |
+| Coquillages proches | Similarité cosinus avec le vecteur moyen de chacun des 28 coquillages d'entraînement | Montrer des références concrètes plutôt qu'un chiffre seul |
+
+Le classifieur a été entraîné sur les images micro 200×200 du challenge (28 coquillages : 15 bivalves, 13 gastéropodes), avec des poids qui équilibrent les coquillages (un individu photographié souvent ne domine pas les autres). Il est livré dans `models/model_micro.joblib` (116 Ko : moyennes, écarts-types, coefficients, deux centres de classe et un vecteur moyen par coquillage avec son identifiant `lot_individu` ; ni image ni nom de fichier).
+
+### Le parcours d'une image
+
+```mermaid
+flowchart LR
+    A[Image micro déposée] --> B[Contrôle : format, taille, 1 Go max]
+    B --> C[Préparation identique à l'entraînement<br>RGB, 256 px, recadrage 224 × 224]
+    C --> D[DINOv2 figé<br>768 nombres]
+    D --> K{Proche des images<br>d'entraînement ?}
+    K -- non --> L[Image écartée]
+    K -- oui --> E[Standardisation +<br>régression logistique]
+    E --> F[Moyenne sur les images retenues]
+    F --> G{Confiance ≥ 70 % ?}
+    G -- oui --> H[Bivalve ou Gastéropode]
+    G -- non --> I[Indéterminé<br>+ analyse en laboratoire]
+    C --> J[Fourier 2D<br>description seulement]
+```
+
+### Validation
+
+La performance se mesure **par individu** : validation croisée à 5 plis sur les coquillages, stratifiée par classe et répétée 3 fois (`StratifiedKFold`). À chaque tour, toutes les images des coquillages de test sont mises de côté ; le modèle est entraîné sur les autres coquillages, puis testé sur eux. Mesurer image par image surestimerait la performance, car les images d'un même coquillage se ressemblent. Script : `experiments/step2_classe_micro.py`.
+
+> Les scores de validation seront ajoutés ici et sur la page *Performances* de l'application.
+
+### Confidentialité, coût, sobriété
+
+- **Confidentialité** : l'analyse est locale. Les images restent en mémoire le temps du calcul, ne sont jamais écrites sur disque ni envoyées. Le seul accès réseau est le téléchargement des poids de DINOv2 depuis Hugging Face, la première fois.
+- **Coût** : aucune API payante, aucun GPU. Tout tourne sur un processeur ordinaire.
+- **Sobriété** : un petit réseau figé (22 M de paramètres) plutôt qu'un grand réseau réentraîné. Une prédiction sur 2 images consomme de l'ordre de **0,002 à 0,003 Wh** sur notre poste.
+- **Énergie, à dire honnêtement** : sous WSL et Docker, il n'y a pas de capteur d'énergie lisible. CodeCarbon **estime** donc la consommation (puissance nominale du processeur × charge du processus, plus un forfait mémoire), puis applique l'intensité carbone de l'électricité française. Mode hors ligne : rien n'est envoyé.
+
+## Architecture technique
+
+### Technologies
+
+| Couche | Technologies |
 | --- | --- |
-| `make` ou `make all` | Construire, contrôler le style, tester, démarrer l'app et vérifier chaque page |
-| `make up`, `make down`, `make logs` | Démarrer, arrêter, suivre les journaux de l'app |
-| `make lab` | JupyterLab sur <http://127.0.0.1:8888> (jeton : variable `JUPYTER_TOKEN`) |
-| `make test`, `make lint`, `make smoke` | Une étape seule |
-| `make licences`, `make audit` | Licences des dépendances, vulnérabilités connues |
-| `make clean`, `make fclean`, `make re` | Nettoyer ; tout supprimer ; tout reconstruire de zéro |
-| `make help` | Toutes les cibles |
+| Application web | FastAPI, Jinja2, HTMX (pas de framework JavaScript), CSS maison |
+| IA | PyTorch (CPU), Hugging Face `transformers` (DINOv2), scikit-learn, NumPy, Pillow |
+| Mesure | CodeCarbon (hors ligne, pays : France) |
+| Conteneurs | Docker (Python 3.11 slim, utilisateur non root), Docker Compose, Makefile |
+| Qualité | pytest, ruff, GitHub Actions (garde-fous données, tests, scan de l'image), pre-commit |
 
-Traitement en lot (une fois `src/` écrit) : `docker compose run --rm pipeline python -m src.extract`.
+### Composants
 
-Les ports ne sont ouverts que sur la machine locale (`127.0.0.1`), le conteneur ne tourne pas en root, et les images déposées dans l'application sont analysées en mémoire, sans être écrites sur disque.
+```mermaid
+flowchart TB
+    U[Navigateur<br>127.0.0.1:8000] -->|images, en mémoire| APP[app/ : FastAPI + Jinja2 + HTMX]
+    APP -->|predict| P[src/predict.py]
+    P --> M[models/model_micro.joblib<br>classifieur livré]
+    P --> HF[(Volume model-cache<br>poids DINOv2)]
+    P --> T[src/texture.py<br>Fourier 2D]
+    P --> E[src/energy.py<br>CodeCarbon]
+    APP -->|lecture seule| O[outputs/<br>résultats du pipeline, optionnels]
+```
 
-## Lancer l'interface `backend/` + `frontend/`
+### Organisation du dépôt
 
-Cette interface se lance sans Docker. Prérequis : Python 3.11 à 3.13, Node.js 22.
+```text
+NacreAI/
+├── app/                 Application web du rendu (pages, gabarits, CSS, JS)
+├── src/                 Prédiction (predict.py), texture (texture.py), énergie, métriques
+├── models/              Classifieur micro livré (model_micro.joblib)
+├── experiments/         Scripts d'expériences : exploration, classification micro et macro, CIELAB
+├── tests/               Tests de l'application et de la prédiction (pytest)
+├── docs/                Méthode, sécurité, impact environnemental, charte graphique, captures
+├── notebooks/           Exploration dans JupyterLab
+├── data/  outputs/      Données et résultats locaux : ignorés par Git et Docker
+├── backend/  frontend/  Prototype antérieur (API + React), conservé, non lancé par make
+├── Dockerfile  docker-compose.yml  Makefile
+└── requirements.txt  requirements.lock
+```
+
+Documentation complémentaire : [méthode](docs/methodology.md), [hypothèses scientifiques](docs/scientific_assumptions.md), [sécurité](docs/security.md), [impact environnemental](docs/environmental_impact.md), [charte graphique](docs/CHARTE_GRAPHIQUE.md).
+
+## Configuration
+
+Toutes les variables ont une valeur par défaut ; aucune n'est obligatoire.
+
+| Variable | Défaut | Rôle |
+| --- | --- | --- |
+| `NACRE_DEMO` | `0` | `1` = mode démonstration (valeurs fictives, bandeau) |
+| `NACRE_OUTPUTS` | `outputs` | Dossier des résultats du pipeline ; un `model.joblib` présent ici est prioritaire sur le modèle livré |
+| `NACRE_MODELS` | `models` | Dossier du modèle livré (`model_micro.joblib`) |
+| `NACRE_DINOV2_REVISION` | dernière version | Version précise des poids DINOv2 sur Hugging Face, pour figer le téléchargement |
+| `HF_HOME`, `TORCH_HOME` | `/cache/…` | Cache des poids, dans le volume `model-cache` (réglé par `docker-compose.yml`) |
+| `JUPYTER_TOKEN` | `nacre` | Jeton de JupyterLab (`make lab`) ; à changer dans un fichier `.env` local |
+
+Exemple : `NACRE_DEMO=1 docker compose up -d app`.
+
+## Mettre à jour le modèle
+
+Pour l'équipe, une fois les données placées en local (jamais dans Git) :
+
+```bash
+python experiments/step2_classe_micro.py --sauver 200x200
+```
+
+Le script valide le modèle par individu, puis enregistre `modele_micro_200x200.joblib` dans son dossier de sortie (`--output`). Pour l'utiliser dans l'application :
+
+- **essai local** : le copier dans `outputs/model.joblib`, puis `docker compose restart app` ;
+- **livraison** : le copier dans `models/model_micro.joblib`, puis committer. C'est le seul fichier de modèle que Git et la CI acceptent.
+
+L'application vérifie que le modèle utilise la même préparation d'images (`extraction_version`) et refuse sinon.
+
+<details>
+<summary>Intégration continue et règles de l'équipe</summary>
+
+La CI GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) se lance à chaque push et sur chaque pull request :
+
+| Contrôle | Ce qu'il vérifie | En local |
+| --- | --- | --- |
+| Garde-fous | Rien dans `data/`, `outputs/`, `artifacts/`, `dataset_etudiants/` ; aucune image, tableur ou modèle hors des dossiers autorisés ; aucun `.env` ; aucun fichier de plus de 5 Mo | `git ls-files data outputs` |
+| Style | `ruff` sur `app/`, `src/`, `tests/` | `make lint` |
+| Docker | Image, tests, démarrage, chaque page, utilisateur non root, licences, scan de l'image | `make` |
+
+Règles :
+
+- **Données** : jamais dans Git, jamais dans une image Docker, jamais envoyées à un service en ligne, y compris un assistant IA ([`AGENTS.md`](AGENTS.md)).
+- **Licences** : toute dépendance doit avoir une licence approuvée par l'OSI (règle du challenge), indiquée dans `requirements.txt`, version figée dans `requirements.lock`.
+- **Git** : jamais de push direct sur `main` ; une branche et une pull request.
+
+</details>
+
+<details>
+<summary>Prototype antérieur : backend/ + frontend/</summary>
+
+Une première interface (API FastAPI + React) a été construite en parallèle ; elle n'est pas lancée par `make`. Prérequis : Python 3.11 à 3.13, Node.js 22.
 
 ```bash
 ./scripts/setup.sh                      # Windows : .\scripts\setup.ps1
 .venv/bin/python -m uvicorn nacreai.main:app --app-dir backend/src --reload --port 8000
+cd frontend && npm run dev              # dans un second terminal
 ```
 
-Dans un second terminal :
+Interface sur <http://localhost:5173>. Réglages dans `.env` (modèle : `.env.example`). Scripts associés : `experiments/import_challenge_dataset.py`, `run_audit.py`, `run_baselines.py`, et la [liste de vérification à l'arrivée des données](docs/DATASET_INTEGRATION_CHECKLIST.md).
 
-```bash
-cd frontend && npm run dev
-```
+</details>
 
-Interface sur <http://localhost:5173>, API sur <http://localhost:8000> (documentation interactive sur `/docs`). Réglages dans `.env` (modèle : `.env.example`, variables `NACREAI_*`).
+## Limites et perspectives
 
-Les fichiers `docker/backend.Dockerfile` et `docker/frontend.Dockerfile` existent, mais ne sont pas branchés sur `docker-compose.yml`, qui lance `app/`.
+**Limites actuelles, à connaître avant d'utiliser l'outil :**
 
-## Travailler avec les données
+- **Contrôle hors domaine statistique.** Il écarte les images très différentes (bruit, autre grossissement, autre matériau), mais une image proche des images d'entraînement sans être de la nacre pourrait passer. Par construction, environ 1 % des images d'entraînement seraient elles-mêmes écartées.
+- **Peu de coquillages.** Le modèle repose sur 28 coquillages ; les scores ont une marge d'incertitude large, et un nouveau coquillage très différent peut être mal classé ou écarté.
+- **Micro seulement, à un seul grossissement.** Le modèle est entraîné et validé sur les images 200×200. Les images 200×500 et 200×1500 sont analysées et comptent dans le verdict, mais l'application les signale (grossissement lu dans le nom du fichier) : leur résultat n'est pas validé. Les images macro ne sont pas utilisées pour décider.
+- **Texture en pixels.** La période mesurée par Fourier n'est pas convertie en µm (taille du pixel au microscope inconnue) ; elle décrit l'image, le modèle ne l'utilise pas.
+- **Énergie estimée**, pas mesurée par un capteur (voir plus haut).
 
-Placer les fichiers reçus ainsi, sans jamais les ajouter à Git ni les envoyer à un service en ligne :
+**Perspectives :**
 
-```text
-data/raw/challenge-2026/
-├── Dataset_nacre.xlsx
-└── Images/
-    ├── micro/lot03_ind1/…
-    └── macro/lot20_ind1/…
-```
+- ajouter la branche macro : courbe couleur CIELAB selon l'angle, correction d'exposition (luminosité ∝ t / N²), estimation de l'épaisseur des tablettes par un modèle optique de couches minces ;
+- croiser micro et macro (fusion des probabilités et test de cohérence physique : le pas des terrasses mesuré en micro doit expliquer la diffraction vue en macro) ;
+- descendre au niveau de l'ordre quand les effectifs le permettront ;
+- mesurer l'énergie avec un vrai capteur (RAPL hors conteneur, ou wattmètre).
 
-Le chemin d'une image se reconstruit avec les colonnes du classeur : `Images/dossier/sous_dossier/nom_image`.
+## Équipe
 
-1. **Importer le classeur** : `python experiments/import_challenge_dataset.py --workbook data/raw/challenge-2026/Dataset_nacre.xlsx --images data/raw/challenge-2026/Images`. Produit `data/manifests/nacre_manifest.csv` et un rapport d'import ; les associations ambiguës restent non attribuées, à vérifier à la main.
-2. **Auditer les images** : `python experiments/run_audit.py --data data/raw`. Dimensions, doublons exacts et probables, indicateurs de qualité, dans `data/reports/`.
-3. **Modèles de référence** : `python experiments/run_baselines.py --manifest data/manifests/reviewed_labels.csv --images data/raw/challenge-2026/Images --features fusion --seed 42`. Validation groupée par individu ; résultats dans `artifacts/experiments/`. Le CSV attendu a pour en-tête `image_path,specimen_id,label`.
+Équipe **The One**, trois personnes :
 
-Voir la [liste de vérification à l'arrivée des données](docs/DATASET_INTEGRATION_CHECKLIST.md).
-
-## Échange entre le pipeline et l'application
-
-L'application ne calcule rien de lourd : elle lit ce que le pipeline écrit dans `outputs/`. Tant qu'un fichier manque, la page correspondante affiche un état vide. Ce format est une **proposition**, à valider en équipe (exemples dans `app/demo.py`, lecture dans `app/results.py`) :
-
-| Fichier | Page | Contenu attendu |
+| Membre | Rôle | Côté projet |
 | --- | --- | --- |
-| `outputs/dataset_summary.json` | Données | Effectifs, part d'« Inconnu » par niveau taxonomique, carte UMAP, étiquettes douteuses |
-| `outputs/metrics.json` | Performances | Scores micro, macro et fusion, matrices de confusion, seuil d'abstention |
-| `outputs/energy.json` | Sobriété | Mesures CodeCarbon par étape (extraction, entraînement, une prédiction) |
-| `outputs/model.joblib` + `src/predict.py` | Identifier | Verdict, confiance, avis micro et macro, courbe couleur par angle, coquillages les plus proches |
+| Nacre Rose | Intelligence artificielle | Modèles et validation |
+| Nacre Bleu | Intelligence artificielle · représente l'équipe | Modèles et validation |
+| Nacre Vert | DevSecOps · rapporteuse | Infrastructure, application et rendu |
 
-## Intégration continue
+Merci à ETIS, à l'Institut national du patrimoine et à l'équipe du Data Challenge IA Pau 2026 pour le sujet et les données.
 
-La CI GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) se lance **à chaque push, sur toutes les branches**, et sur chaque pull request. Un push n'est correct que si toutes les coches sont vertes :
-
-| Contrôle | Ce qu'il vérifie | À lancer en local |
-| --- | --- | --- |
-| Garde-fous | Aucun fichier dans `data/`, `outputs/`, `artifacts/` (sauf `.gitkeep`) ; aucune image, tableur ou modèle hors des dossiers d'interface ; aucun `.env` ; aucun fichier de plus de 5 Mo | `git ls-files data outputs artifacts` |
-| Style | `ruff` sur `app/`, `src/`, `tests/` | `make lint` |
-| Backend | Tests de `backend/` | `cd backend && python -m pytest -q` |
-| Frontend | Tests et build de `frontend/` | `cd frontend && npm test && npm run build` |
-| Docker | Image, tests de `app/`, démarrage, chaque page, utilisateur non root, inventaire des licences, scan de l'image (Grype) | `make` |
-| Audit | Vulnérabilités connues des dépendances Python (signale sans bloquer) | `make audit` |
-
-Une image est publiée sur GitHub Container Registry quand un tag `vX.Y.Z` est poussé ([`release.yml`](.github/workflows/release.yml)). Avant chaque commit, `make hooks` installe des contrôles locaux (pre-commit).
-
-## Règles de l'équipe
-
-- **Données** : jamais dans Git, jamais dans une image Docker, jamais envoyées à un service en ligne, y compris un assistant IA. Les agents IA suivent [`AGENTS.md`](AGENTS.md).
-- **Licences** : toute dépendance doit avoir une licence approuvée par l'OSI (règle du challenge). L'indiquer en commentaire dans `requirements.txt` et ajouter sa version figée (`paquet==version`) dans `requirements.lock`.
-- **Git** : on ne pousse jamais directement sur `main` ; on travaille sur une branche et on passe par une pull request.
-
-## Charte graphique
-
-L'interface web (`app/`, FastAPI + Jinja2 + HTMX) suit cette charte. Les valeurs vivent dans un seul fichier : [`app/static/css/nacre.css`](app/static/css/nacre.css). Pour modifier une couleur, change le jeton dans ce fichier, jamais une couleur en dur dans une page.
-
-### Principes
-
-- **La réponse d'abord.** Le verdict est en haut ; les explications se déplient à la demande.
-- **L'incertitude se montre.** La confiance est toujours affichée. Sous le seuil (fixé en validation), l'outil répond « Indéterminé », en gris neutre et jamais en rouge, car ce n'est pas une erreur.
-- **Rien d'inventé.** Sans résultat du pipeline, la page affiche un état vide. Les valeurs fictives n'apparaissent qu'avec `NACRE_DEMO=1`, et un bandeau le signale sur chaque page.
-- **Peu de texte.** En dehors des pages « Pourquoi » et « Méthode », une ligne au plus par bloc ; le détail va dans une infobulle ⓘ.
-- **Vocabulaire du métier.** On écrit « bivalve », « gastéropode », « tablettes » ; les termes techniques ont une infobulle.
-
-### Couleurs
-
-Deux thèmes, Nuit (par défaut) et Jour, choisis dans la barre latérale et mémorisés dans le navigateur. Au premier passage, le thème suit le réglage du système.
-
-| Jeton | Rôle | Nuit | Jour |
-| --- | --- | --- | --- |
-| `--bg` | Fond de page | `#0E1416` | `#F3F6F7` |
-| `--surf` | Cartes, barre latérale | `#151D20` | `#FFFFFF` |
-| `--surf2` | Encarts dans une carte | `#1C272B` | `#EAF0F2` |
-| `--line` / `--line2` | Bordures fines / marquées | `#22303A` / `#3A4A52` | `#D7E0E3` / `#B3C0C5` |
-| `--tx` | Texte principal | `#E8EEF0` | `#142024` |
-| `--tx2` | Texte secondaire | `#9AA9AE` | `#4E5F65` |
-| `--link` | Liens, validations | `#7FD1C0` | `#1D7364` |
-| `--acc` | Bouton principal (texte `#0E1416`) | `#7FD1C0` | `#7FD1C0` |
-
-Couleurs des classes : chaque classe a **une forme en plus de la couleur**, pour rester lisible par les personnes daltoniennes et à l'impression.
-
-| Classe | Forme | Barres et points | Texte nuit | Texte jour |
-| --- | --- | --- | --- | --- |
-| Bivalve | ■ | `#5B9BD5` | `#7DB3E3` | `#2F6DA8` |
-| Gastéropode | ▲ | `#E0A458` | `#E0A458` | `#94560F` |
-| Indéterminé | ● | `#8A9499` | `#AAB4B8` | `#5E686D` |
-
-Contrastes mesurés (texte sur carte, WCAG 2.1) : tous au-dessus de 4,5:1, le niveau AA. Le plus faible est le texte bivalve en mode jour, à 5,4:1 ; le bouton principal est à 10,4:1.
-
-### Typographie
-
-- Titres et chiffres : **Space Grotesk**, 600 ou 700.
-- Texte courant : **Inter**, 400 à 600 ; 16 px, 15 px dans les cartes, 13 px pour les légendes.
-- Les deux polices sont sous licence OFL (approuvée par l'OSI). L'app ne les télécharge pas : sans elles, elle utilise la police du système, pour fonctionner hors ligne et sans appel externe.
-- Libellés de section : 13 px, majuscules, espacement 0,08 em, couleur `--tx2`.
-
-### L'effet nacré
-
-La nacre est iridescente : sa couleur change quand on l'incline. L'interface reprend ce comportement, **seulement au survol d'une zone avec la souris**.
-
-- Une zone est un élément avec la classe `.zone` (cartes, zones de dépôt).
-- Sous le pointeur apparaît un reflet aux cinq teintes de la nacre : `#F2C4D6`, `#F6D8C2`, `#BFE8DA`, `#BFD8F2`, `#D4C8F0`. La teinte tourne avec la position horizontale du pointeur, comme une coquille qu'on incline.
-- Le reflet passe **sous le texte**, qui reste net. Son intensité est réglée par thème (`--nacre-strength`).
-- **Pas d'effet nacré sur le logo, les icônes ou les illustrations**, et rien d'animé au repos : sans mouvement de la souris, aucun calcul.
-- Le bouton **« Effets nacrés »** de la barre latérale coupe l'effet ; le choix est mémorisé. Si le système demande moins d'animations, l'effet est coupé par défaut.
-- Sur écran tactile il n'y a pas de survol, donc pas d'effet.
-
-### Composants
-
-| Composant | Classe CSS | Règle |
-| --- | --- | --- |
-| Carte | `.card` | Rayon 16 px, bordure `--line`, marge intérieure 24 × 28 px |
-| Bouton principal | `.btn.primary` | Un seul par écran (« Identifier une nacre », « Lancer l'identification ») |
-| Bouton secondaire | `.btn` | Bordure `--line2`, état choisi signalé par `aria-pressed` |
-| Infobulle | `.info` (macro `ui.info`) | ⓘ au survol ou au clavier ; une ou deux phrases |
-| Pastille | `.pill`, `.pill.ok` | Statuts courts : « ✓ Accord », « Retenu » |
-| Jauge de confiance | `.gauge` | Trait vertical = seuil, affiché seulement s'il vient de la validation |
-| État vide | macro `ui.empty` | Titre, une phrase, un lien vers la suite |
-| Bandeau | `.banner` | Avertissements : démonstration, source unique |
-
-### Accessibilité
-
-- Cibles cliquables d'au moins 44 px de haut ; contour de focus visible (`--acc`, 2 px).
-- Lien « Aller au contenu » en tête de page ; les graphiques SVG ont un `aria-label`.
-- La jauge est un `role="meter"` ; les messages d'erreur sont des `role="alert"`.
-- Aucune information transmise par la couleur seule (formes ■ ▲ ●, libellés).
-
-## Sources et licences externes
+## Sources et licences
 
 | Élément | Usage | Licence |
 | --- | --- | --- |
-| Sujet et données du Data Challenge (ETIS, INP, IA Pau) | Images et `Dataset_nacre.xlsx` | Non diffusables, jamais dans ce dépôt |
-| PyTorch, torchvision | Réseaux pré-entraînés (version CPU) | BSD-3-Clause |
-| Hugging Face `transformers` | Chargement de DINOv2 (prévu) | Apache-2.0 |
-| scikit-learn, scikit-image, SciPy, NumPy, pandas | Modèles, descripteurs d'image, calcul | BSD-3-Clause |
-| `tmm` | Modèle optique de couches minces (prévu) | MIT |
-| `umap-learn` | Carte non supervisée des individus | BSD-3-Clause |
-| CodeCarbon | Mesure de l'énergie consommée | MIT |
-| FastAPI, Uvicorn, Jinja2 | Application web `app/` | MIT, BSD-3-Clause, BSD-3-Clause |
-| htmx 2.0.11 | Interactions de `app/` sans framework JavaScript | 0BSD ([provenance et empreinte](app/static/vendor/README.md)) |
-| React, Vite, ECharts | Interface `frontend/` | MIT, MIT, Apache-2.0 |
+| Sujet et données du Data Challenge (ETIS, INP, IA Pau) | Images et descripteur Excel | Non diffusables, jamais dans ce dépôt |
+| DINOv2 ViT-S/14, poids `facebook/dinov2-small` (Oquab et al., 2023, *DINOv2: Learning Robust Visual Features without Supervision*) | Description des images micro | Apache-2.0 |
+| Hugging Face `transformers` | Chargement de DINOv2 | Apache-2.0 |
+| PyTorch | Calcul du réseau (version CPU) | BSD-3-Clause |
+| scikit-learn, NumPy, SciPy, pandas, joblib | Classifieur, calcul, enregistrement du modèle | BSD-3-Clause |
+| Pillow | Lecture des images | MIT-CMU (HPND) |
+| CodeCarbon | Estimation de l'énergie | MIT |
+| FastAPI, Uvicorn, Jinja2 | Application web | MIT, BSD-3-Clause, BSD-3-Clause |
+| htmx 2.0.11 | Interactions sans framework JavaScript | 0BSD ([provenance et empreinte](app/static/vendor/README.md)) |
+| Space Grotesk, Inter | Polices de l'interface (non téléchargées par l'app) | OFL-1.1 |
 
-Les poids de modèles pré-entraînés (DINOv2, ResNet-50) seront cités ici avec leur licence s'ils sont utilisés dans le rendu. L'inventaire complet des licences installées s'obtient avec `make licences`.
+L'inventaire complet des licences installées s'obtient avec `make licences`. Toutes sont approuvées par l'OSI, règle du challenge.
 
 ## Licence
 

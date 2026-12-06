@@ -8,7 +8,7 @@
 </header>
 
 {% if not s %}
-{{ ui.empty("Données pas encore chargées", "Cette page se remplit quand le pipeline a lu Dataset_nacre.xlsx et écrit outputs/dataset_summary.json.") }}
+{{ ui.empty("Données pas encore chargées", "Les chiffres du jeu de données s'afficheront ici.") }}
 {% else %}
 
 {# Le résumé vient d'un fichier écrit par le pipeline : chaque bloc vérifie que sa donnée existe. #}

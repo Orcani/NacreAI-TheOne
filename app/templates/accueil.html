@@ -7,7 +7,7 @@
     <div class="hero-text">
       <p class="kicker">Identification non invasive de la nacre</p>
       <h1 style="font-size: clamp(32px, 4vw, 46px); max-width: 760px">D'où vient cette nacre, et à quel point peut-on s'y fier ?</h1>
-      <p class="muted" style="font-size: 18px">Bivalve ou gastéropode, à partir des images micro et macro. Et « je ne sais pas » quand c'est le cas.</p>
+      <p class="muted" style="font-size: 18px">Bivalve ou gastéropode, à partir d'images au microscope. Et « je ne sais pas » quand c'est le cas.</p>
       <div class="row" style="padding-top: 6px">
         <a class="btn primary" href="/identifier">Identifier une nacre →</a>
         <a class="btn" href="/methode">Voir la méthode</a>
@@ -27,7 +27,7 @@
   <section class="card tight zone kpi">
     <p class="muted">Individus</p>
     <p class="value">{{ summary.individus if summary and summary.individus is number else "—" }}</p>
-    <p class="small muted">{% if summary and summary.individus is number %}unité d'analyse{% else %}Disponible après import du descripteur{% endif %}</p>
+    <p class="small muted">{% if summary and summary.individus is number %}unité d'analyse{% else %}Après import des données{% endif %}</p>
   </section>
   <section class="card tight zone kpi">
     <p class="muted">Classes visées</p>
